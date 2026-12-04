@@ -37,6 +37,7 @@ try { var t = localStorage.getItem('monthlyPlan.theme');
   --mid:       #C7A05B;
   --mid-soft:  #F5EBD8;
   --bad:       #C07A69;
+  --spend-rgb: 196,74,56;   /* calendar: a day's spending as a red wash, see renderCalendar */
   --bad-soft:  #F4E3DD;
 
   --water:     #7FA3B5;
@@ -373,6 +374,8 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .day.open{ background:var(--surface-2); border-color:var(--line); cursor:pointer; box-shadow:var(--shadow-sm); }
 .day.open:hover{ background:var(--hover); transform:translateY(-2px) scale(1.04); box-shadow:var(--shadow-md); }
 .day.open:active{ transform:scale(.96); }
+/* spending: none = plain beige; the month's biggest day = the strongest red */
+.day.open.spent{ background-image:linear-gradient(rgba(var(--spend-rgb),calc(var(--spend) * .6)), rgba(var(--spend-rgb),calc(var(--spend) * .6))); }
 
 .day.future{ background:transparent; border-color:transparent; cursor:default; }
 .day.future .n{ color:#C3B79F; }
@@ -1315,7 +1318,7 @@ body.cal-view .app{ width:max-content; max-width:100%; }
   color-scheme: dark;
   --bg:#1C1915; --bg-warm:#221E19; --surface:#28231D; --surface-2:#2F2922;
   --line:#3B342B; --line-2:#4A4136; --ink:#ECE3D4; --ink-2:#BCAF9C; --ink-3:#8C806E;
-  --good:#8DB07B; --good-soft:#26301F; --mid:#D2AE69; --mid-soft:#352C1E; --bad:#D08A79; --bad-soft:#3A2722;
+  --good:#8DB07B; --good-soft:#26301F; --mid:#D2AE69; --mid-soft:#352C1E; --bad:#D08A79; --bad-soft:#3A2722; --spend-rgb:214,92,72;
   --water:#8AB0C2; --water-soft:#1F2C34;
   --good-ink:#A4C793; --mid-ink:#DDBB78; --bad-ink:#E3A08F; --gold:#D9B261;
   --good-line:#3B4A32; --mid-line:#4A3E28; --bad-line:#55362E;
@@ -2853,6 +2856,11 @@ function renderCalendar(){
   const sy = startDate.getFullYear(), sm = startDate.getMonth();
   btnPrev.disabled = (y < sy) || (y === sy && m <= sm);
 
+  // the month's biggest spending day sets the scale, so the heaviest days stand out at a glance
+  const spentOn = n => { const k = key(new Date(y, m, n)); return DB[k] ? (DB[k].money || 0) : 0; };
+  let maxSpent = 0;
+  for (let n=1;n<=dim;n++) if (dayState(new Date(y, m, n)) === 'open') maxSpent = Math.max(maxSpent, spentOn(n));
+
   const frag = document.createDocumentFragment();
   for (let i=0;i<lead;i++){
     const el = document.createElement('div');
@@ -2866,6 +2874,8 @@ function renderCalendar(){
     if (dayDiff(d, today()) === 0) el.classList.add('today');
     if (st !== 'open'){ el.disabled = true; }
     else { el.addEventListener('click', ()=> openSheet(d)); }
+    const spent = st === 'open' ? spentOn(n) : 0;
+    if (spent > 0 && maxSpent > 0){ el.classList.add('spent'); el.style.setProperty('--spend', (spent / maxSpent).toFixed(3)); }
 
     let inner = `<span class="n">${n}</span>`;
     if (st === 'open'){
@@ -2874,10 +2884,10 @@ function renderCalendar(){
         const s = scoreDay(k).total;
         inner = `<span class="sc">${s>0?'+':''}${Math.round(s)}</span>` + inner +
                 `<span class="dot ${zoneOf(s)}"></span>`;
-        el.title = `${fmtLong(d)} · ${Math.round(s)} pts · ${zoneName(zoneOf(s))}`;
+        el.title = `${fmtLong(d)} · ${Math.round(s)} pts · ${zoneName(zoneOf(s))}` + (spent ? ` · ${LKR(spent)} spent` : '');
       } else {
         inner += `<span class="dot ${hasAnyData(k)?'provisional':''}"></span>`;
-        el.title = `${fmtLong(d)} · today — scores at midnight`;
+        el.title = `${fmtLong(d)} · today — scores at midnight` + (spent ? ` · ${LKR(spent)} spent so far` : '');
       }
     } else {
       inner += `<span class="dot" style="background:transparent"></span>`;

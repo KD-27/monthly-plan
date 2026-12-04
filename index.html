@@ -199,7 +199,7 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .fin-stack i{ display:block; height:100%; min-width:3px; cursor:default; }
 .fin-legend{ display:flex; flex-direction:column; gap:6px; margin-top:11px; font-size:12.5px; color:var(--ink-2); }
 .fin-legend div{ display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; }
-.fin-legend .sw{ width:10px; height:10px; border-radius:3px; flex:none; }
+.fin-legend .fin-sw{ width:10px; height:10px; border-radius:3px; flex:none; }
 .fin-legend .nm{ flex:1; min-width:0; }
 .fin-legend b{ font-weight:650; color:var(--ink); }
 .fin-legend em{ font-style:normal; width:38px; text-align:right; color:var(--ink-3); }
@@ -2041,6 +2041,25 @@ const monthId = (y, m) => `${y}-${String(m+1).padStart(2,'0')}`;
 const INCOME_NEXT_FROM = 25;
 const incomeMonth = k => { const y = Number(k.slice(0,4)), m = Number(k.slice(5,7)) - 1;
   return Number(k.slice(8)) >= INCOME_NEXT_FROM ? monthId(m === 11 ? y+1 : y, (m+1) % 12) : k.slice(0,7); };
+const nextMonthId = id => { const y = Number(id.slice(0,4)), m = Number(id.slice(5,7)) - 1; return monthId(m === 11 ? y+1 : y, (m+1) % 12); };
+const prevMonthId = id => { const y = Number(id.slice(0,4)), m = Number(id.slice(5,7)) - 1; return monthId(m === 0 ? y-1 : y, (m+11) % 12); };
+/* The spending month runs payday to payday: when a month's salary comes early (dated in the month before,
+   which counts it for this one), what's spent from that day on is paid from it and counts for this month too.
+   Days keep their dates; only the month they add up in moves. No early salary: the calendar month. */
+function payday(id){
+  const from = prevMonthId(id) + '-20';                // the earliest an income can be moved forward
+  const early = finPeek(id).income.filter(x => x.date && x.date >= from && x.date.slice(0, 7) < id);
+  return early.length ? early.reduce((a, b) => b.amt > a.amt ? b : a).date : id + '-01';   // the salary: the biggest
+}
+/** The month a day's spending counts in. */
+const spendMonthOf = k => { const nx = nextMonthId(k.slice(0, 7)); return k >= payday(nx) ? nx : k.slice(0, 7); };
+/** The day keys whose spending counts in month 'YYYY-MM', in order. */
+function spendDays(id){
+  const out = [], end = payday(nextMonthId(id));
+  for (let d = dateOfKeyF(payday(id)); key(d) < end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(key(d));
+  return out;
+}
+const dateOfKeyF = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m-1, d); };
 function finPeek(id){
   const f = (DB[FIN_KEY] || {})[id] || {};
   return { income: Array.isArray(f.income) ? f.income : [], card: f.card || 0 };
@@ -2176,6 +2195,8 @@ const smsSpent = x => smsTotal(x) * (x.kind === 'reversal' ? -1 : 1);
    { id, date, place (the statement's words), amount (a credit is negative), cat?, note? }.
    Only the Spending tab counts them: the Statement keeps counting the bill (the Credit card line). */
 const cardLinesOf = id => { const f = (DB[FIN_KEY] || {})[id]; return f && Array.isArray(f.cardLines) ? f.cardLines : []; };
+/** Card lines whose spending counts in month 'YYYY-MM' (payday to payday). */
+const cardLinesIn = id => cardLinesAll().filter(x => spendMonthOf(x.date) === id);
 const cardLinesAll = () => Object.values(DB[FIN_KEY] || {}).flatMap(f => f && Array.isArray(f.cardLines) ? f.cardLines : []);
 /** A bank text or a card line, by id — both can be tagged and described. */
 const spendItem = id => smsAll().find(t => t.id === id) || cardLinesAll().find(t => t.id === id) || null;
@@ -2240,14 +2261,14 @@ function spendByCat(id, withCard = false){
   let fromTexts = 0;
   const add = (v, c) => { if (c){ by[c] = by[c] || { v: 0, n: 0 }; by[c].v += v; by[c].n++; } else { untagged.v += v; untagged.n++; } };
   for (const x of smsAll()){
-    if (!smsSpends(x) || !x.date || x.date.slice(0, 7) !== id) continue;
+    if (!smsSpends(x) || !x.date || spendMonthOf(x.date) !== id) continue;
     const v = smsSpent(x);
     fromTexts += v;
     add(v, smsCat(x));
   }
-  if (withCard) for (const x of cardLinesOf(id)) add(x.amount, smsCat(x));
+  if (withCard) for (const x of cardLinesIn(id)) add(x.amount, smsCat(x));
   let month = 0;
-  for (const k of Object.keys(DB)) if (isDayKey(k) && k.slice(0, 7) === id) month += DB[k].money || 0;
+  for (const k of spendDays(id)) month += (DB[k] && DB[k].money) || 0;
   const rows = SPEND_CATS.filter(c => by[c.id] && by[c.id].v > 0).map(c => ({ id: c.id, label: c.label, v: by[c.id].v, n: by[c.id].n, color: CAT_COLOR[c.id] }));
   if (untagged.v > 0) rows.push({ id: 'none', label: 'Not tagged yet', v: untagged.v, n: untagged.n, cls: 'sw-none' });
   const hand = Math.round(month - fromTexts);
@@ -3466,8 +3487,8 @@ function renderTexts(){
   const pane = document.getElementById('bankPane');
   const id = monthId(finAt.getFullYear(), finAt.getMonth()), monName = MONTHS[finAt.getMonth()];
   const all = smsAll(), wait = all.filter(x => x.status === 'pending');
-  const seen = all.filter(x => x.status !== 'pending' && x.date && x.date.slice(0, 7) === id);   // every text this month, counted or not
-  const cardLines = cardLinesOf(id).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+  const seen = all.filter(x => x.status !== 'pending' && x.date && spendMonthOf(x.date) === id);   // every text this month, counted or not
+  const cardLines = cardLinesIn(id).slice().sort((a, b) => a.date < b.date ? -1 : 1);
   const untagged = [...seen.filter(x => smsSpends(x) && !smsCat(x)), ...cardLines.filter(x => !smsCat(x))];
   const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)}`;
   const ask = x => x.kind === 'credit' ? 'Came in — income, or not (your own transfer, a refund, someone paying back)?'
@@ -3859,7 +3880,10 @@ function finRange(){
 function renderStatement(){
   const pane = document.getElementById('bankPane');
   const y = finAt.getFullYear(), m = finAt.getMonth(), id = monthId(y, m);
-  const r = monthMoney(y, m), f = finPeek(id);
+  const r = monthMoney(y, m), f = finPeek(id), pd = payday(id), pdNext = payday(nextMonthId(id));
+  const nd = dateOfKeyF(pdNext), lastDay = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate() - 1);
+  const span = pd.slice(8) === '01' && pdNext.slice(8) === '01' ? ''
+    : `Spending from ${Number(pd.slice(8))} ${MONTHS[Number(pd.slice(5,7)) - 1].slice(0,3)} to ${lastDay.getDate()} ${MONTHS[lastDay.getMonth()].slice(0,3)} — payday to payday.`;
   const mon = MONTHS[m].slice(0,3);
 
   const income = f.income.reduce((s,x)=>s+x.amt, 0);
@@ -3877,14 +3901,14 @@ function renderStatement(){
     `<i style="width:${(p.v/out*100).toFixed(2)}%;background:${FIN_COLORS[p.id]}"
         data-tip="${p.label} · ${LKR(p.v)} · ${pct(p.v)}%"></i>`).join('');
   const legend = parts.map(p=>`
-    <div><span class="sw" style="background:${FIN_COLORS[p.id]}"></span>
+    <div><span class="fin-sw" style="background:${FIN_COLORS[p.id]}"></span>
       <span class="nm">${p.label}</span><b>${LKR(p.v)}</b><em>${out ? pct(p.v) + '%' : '—'}</em></div>`).join('');
 
   // the statement itself — dated lines first, then the month-wide ones
   const lines = [
     ...f.income.map(x=>({ d: x.date.slice(0,7) === id ? Number(x.date.slice(8)) : 0, lab: x.date.slice(0,7) === id ? null : `${MONTHS[Number(x.date.slice(5,7))-1].slice(0,3)} ${Number(x.date.slice(8))}`,
                           n:x.note || 'Income', a:x.amt, in:true })),
-    ...r.bigItems.map(b=>({ d:b.d, n:b.note || 'Big purchase', a:b.amt, in:false })),
+    ...r.bigItems.map(b=>({ d:b.d, lab:b.lab, n:b.note || 'Big purchase', a:b.amt, in:false })),
   ].sort((a,b)=> a.d - b.d || (b.in - a.in));
   const stmt = lines.map(x=>`
       <div><span class="d">${x.lab || mon + ' ' + x.d}</span><span class="n">${escHtml(x.n)}</span>
@@ -3904,6 +3928,7 @@ function renderStatement(){
         <div class="fin-tile"><div class="k">Left</div><div class="v ${left < 0 ? 'neg' : 'pos'}">${left < 0 ? '− ' : ''}${LKR(Math.abs(left))}</div></div>
       </div>
       ${income ? '' : `<div class="isub">No income logged for ${MONTHS[m]}.</div>`}
+      ${span ? `<div class="isub">${span}</div>` : ''}
     </div>
     <div class="ibox">
       <h4>Where it went</h4>
@@ -4371,20 +4396,18 @@ function renderMonthSummary(y, m){
   const spendNote = !daysWithSpend ? 'nothing logged yet'
     : daysWithSpend === 1 ? 'on one day so far'
     : `${LKR(spent/daysWithSpend)}/day over ${daysWithSpend} days`;
+  const pd = payday(monthId(y, m)), since = pd.slice(8) === '01' ? '' : ` · from ${Number(pd.slice(8))} ${MONTHS[Number(pd.slice(5,7)) - 1].slice(0,3)} (payday)`;
   tiles.push(`<div class="stat"><div class="k">Spent in ${MONTHS[m].slice(0,3)}</div>
     <div class="v" style="color:var(--mid)">${Math.round(spent).toLocaleString('en-US')}<small> LKR</small></div>
-    <div class="sub">${spendNote}</div></div>`);
+    <div class="sub">${spendNote}${since}</div></div>`);
 
   el.innerHTML = tiles.join('');
 }
 
 /** Days in a month that have any spend logged. */
 function monthSpendDays(y, m){
-  const dim = new Date(y, m+1, 0).getDate(); const out = [];
-  for (let n=1;n<=dim;n++){
-    const d = new Date(y,m,n), e = peek(key(d));
-    if (e && (e.money||0) > 0) out.push({ date:d, money:e.money });
-  }
+  const out = [];
+  for (const k of spendDays(monthId(y, m))){ const e = peek(k); if (e && (e.money||0) > 0) out.push({ date:dateOfKeyF(k), money:e.money }); }
   return out;
 }
 
@@ -6536,7 +6559,7 @@ function moneyEl(t, e, k, delay){
     bar.style.width = Math.min(100, v / MONEY_BUDGET * 60) + '%';
     bar.style.background = over ? 'var(--bad)' : 'var(--mid)';
     const on = openDate || today();
-    foot.innerHTML = `<b>${LKR(monthSpend(on))}</b> in ${MONTHS[on.getMonth()].slice(0,3)}`;
+    foot.innerHTML = `<b>${LKR(monthSpend(on))}</b> in ${MONTHS[Number(spendMonthOf(key(on)).slice(5,7)) - 1].slice(0,3)}`;
     const bigMonth = monthBigSpend(on);
     bigMonthNote.hidden = !bigMonth;
     if (bigMonth) bigMonthNote.textContent = `+${LKR(bigMonth)} in big purchases this month`;
@@ -6563,28 +6586,18 @@ function moneyEl(t, e, k, delay){
   return wrap;
 }
 
-/** Total LKR spent across the calendar month containing `d` — the daily-budget
+/** Total LKR spent in the spending month (payday to payday) containing `d` — the daily-budget
     figure, so big purchases (tracked separately) never inflate it. */
 function monthSpend(d){
-  const y = d.getFullYear(), m = d.getMonth();
-  const dim = new Date(y, m+1, 0).getDate();
   let sum = 0;
-  for (let n=1;n<=dim;n++){
-    const e = peek(key(new Date(y,m,n)));
-    if (e) sum += e.money || 0;
-  }
+  for (const k of spendDays(spendMonthOf(key(d)))){ const e = peek(k); if (e) sum += e.money || 0; }
   return sum;
 }
 
-/** Total LKR logged as big purchases across the calendar month containing `d`. */
+/** Total LKR logged as big purchases in the spending month containing `d`. */
 function monthBigSpend(d){
-  const y = d.getFullYear(), m = d.getMonth();
-  const dim = new Date(y, m+1, 0).getDate();
   let sum = 0;
-  for (let n=1;n<=dim;n++){
-    const e = peek(key(new Date(y,m,n)));
-    if (e && e.big) sum += e.big.reduce((s,b)=>s+(b.amt||0), 0);
-  }
+  for (const k of spendDays(spendMonthOf(key(d)))){ const e = peek(k); if (e && e.big) sum += e.big.reduce((s,b)=>s+(b.amt||0), 0); }
   return sum;
 }
 
@@ -7017,14 +7030,17 @@ function hydrationPanel(){
 
 /* ---- one month's money, for the statement in the 🏦 drawer ---- */
 function monthMoney(y, m){
-  const dim = new Date(y, m+1, 0).getDate();
-  const r = { y, m, dim, total:0, days:0, max:0, bars:[], bigTotal:0, bigItems:[] };
-  for (let d=1; d<=dim; d++){
-    const e = peek(key(new Date(y, m, d))); if (!e) continue;
+  const id = monthId(y, m), days = spendDays(id);
+  const lead = days.filter(k => k.slice(0, 7) < id).length;            // payday came in the month before
+  const r = { y, m, dim: new Date(y, m+1, 0).getDate() + lead, lead, total:0, days:0, max:0, bars:[], bigTotal:0, bigItems:[] };
+  days.forEach((k, i) => {
+    const e = peek(k); if (!e) return;
+    const own = k.slice(0, 7) === id, d = own ? Number(k.slice(8)) : 0;
+    const lab = own ? null : `${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)} ${Number(k.slice(8))}`;
     const v = e.money || 0;
-    if (v){ r.total += v; r.days++; r.max = Math.max(r.max, v); r.bars.push({ d, v }); }
-    (e.big || []).forEach(b => { r.bigTotal += b.amt; r.bigItems.push({ d, amt:b.amt, note:b.note }); });
-  }
+    if (v){ r.total += v; r.days++; r.max = Math.max(r.max, v); r.bars.push({ d, v, slot: i + 1, lab }); }
+    (e.big || []).forEach(b => { r.bigTotal += b.amt; r.bigItems.push({ d, lab, amt:b.amt, note:b.note }); });
+  });
   return r;
 }
 
@@ -7036,8 +7052,8 @@ function spendDayChart(r){
   const top = Math.max(r.max, MONEY_BUDGET) * 1.08;
   const bars = r.bars.map(b=>{
     const bh = Math.max(2, b.v / top * (h - 18));
-    const x = pad + step*(b.d - 0.5);
-    return `<rect class="bar-rect" data-tip="${MONTHS[r.m].slice(0,3)} ${b.d} · ${LKR(b.v)}${b.v > MONEY_BUDGET ? ' · over budget' : ''}"
+    const x = pad + step*(b.slot - 0.5);
+    return `<rect class="bar-rect" data-tip="${b.lab || MONTHS[r.m].slice(0,3) + ' ' + b.d} · ${LKR(b.v)}${b.v > MONEY_BUDGET ? ' · over budget' : ''}"
       x="${x-bw/2}" y="${h-18-bh}" width="${bw}" height="${bh}" rx="${Math.min(2.5,bw/2)}"
       fill="${b.v > MONEY_BUDGET ? 'var(--bad)' : 'var(--mid)'}" opacity=".92"/>`;
   }).join('');
@@ -7047,7 +7063,9 @@ function spendDayChart(r){
       <text x="${w-pad}" y="${budgetY-4}" text-anchor="end" font-size="9.5" fill="var(--ink-3)">budget ${LKR(MONEY_BUDGET)}</text>
       <line x1="${pad}" y1="${h-18}" x2="${w-pad}" y2="${h-18}" stroke="var(--line)" stroke-width="1"/>
       ${bars}
-      ${[1,8,15,22,r.dim].map(n=>`<text x="${pad+step*(n-0.5)}" y="${h-5}" text-anchor="middle" font-size="9" fill="var(--ink-3)">${n}</text>`).join('')}
+      ${[...(r.lead ? [[1, r.bars.find(b => !b.d)?.lab?.split(' ')[1] ?? '']] : []), ...[1,8,15,22,r.dim - r.lead].map(n => [n + r.lead, n])]
+        .map(([at, n]) => `<text x="${pad+step*(at-0.5)}" y="${h-5}" text-anchor="middle" font-size="9" fill="var(--ink-3)">${n}</text>`).join('')}
+      ${r.lead ? `<line x1="${pad+step*r.lead}" y1="8" x2="${pad+step*r.lead}" y2="${h-18}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 3"/>` : ''}
     </svg>`;
 }
 

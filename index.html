@@ -210,6 +210,36 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .fd-total{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
 .fd-total span{ font-size:12.5px; color:var(--ink-2); }
 .fd-total b{ font-size:22px; font-weight:700; letter-spacing:-.02em; color:var(--ink); font-variant-numeric:tabular-nums; }
+/* deposit cards: one per deposit, two across in the drawer, one on a phone */
+.ibox .big-add-row.fd-add{ flex-wrap:nowrap; margin-top:12px; }
+.fd-cards{ display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:9px; }
+.fd-card{ position:relative; display:flex; flex-direction:column; gap:7px; padding:13px 14px 12px; border-radius:var(--r-md);
+  background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow-sm); cursor:pointer;
+  animation:itemIn .3s var(--ease-out) both; transition:border-color .2s, transform .25s var(--spring), box-shadow .25s; }
+.fd-card:hover{ border-color:var(--line-2); transform:translateY(-2px); box-shadow:var(--shadow-md); }
+.fd-card.editing{ border-color:var(--ink-3); }
+.fd-card .fd-bank{ padding-right:22px; font-size:10.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-3);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fd-card .fd-amt{ font-size:21px; font-weight:700; letter-spacing:-.02em; color:var(--ink); font-variant-numeric:tabular-nums; line-height:1.1; }
+.fd-card .fd-amt small{ font-size:11px; font-weight:600; color:var(--ink-3); letter-spacing:0; margin-right:3px; }
+.fd-card .fd-chips{ display:flex; flex-wrap:wrap; gap:4px; }
+.fd-card .fd-chip{ padding:2px 8px; border-radius:99px; font-size:10.5px; font-weight:650; background:var(--surface-2); border:1px solid var(--line); color:var(--ink-2); font-variant-numeric:tabular-nums; }
+.fd-card .fd-chip.rate{ background:var(--good-soft); border-color:var(--good-line); color:var(--good-ink); }
+.fd-card .fd-chip.lien{ background:var(--mid-soft); border-color:var(--mid-line); color:var(--mid-ink); }
+.fd-card .fd-term{ display:flex; flex-direction:column; gap:4px; }
+.fd-card .fd-bar{ height:5px; border-radius:99px; background:var(--line); overflow:hidden; }
+.fd-card .fd-bar i{ display:block; height:100%; border-radius:inherit; background:var(--good); }
+.fd-card .fd-line{ display:flex; justify-content:space-between; gap:8px; font-size:11px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+.fd-card .fd-line b{ color:var(--ink-2); font-weight:650; }
+.fd-card .fd-line .due{ color:var(--mid-ink); font-weight:650; }
+.fd-card .fd-line .up{ color:var(--good-ink); font-weight:650; }
+.fd-card .bi-del{ position:absolute; top:9px; right:9px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center;
+  color:var(--ink-3); font-size:10px; transition:background .2s, color .2s; }
+.fd-card .bi-del:hover{ background:var(--bad-soft); color:var(--bad-ink); }
+.fd-more{ display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:6px; margin-top:6px; }
+.fd-more label{ display:flex; flex-direction:column; gap:2px; font-size:10.5px; color:var(--ink-3); }
+.fd-more input[type=number], .fd-more input[type=date]{ width:100%; min-width:0; padding:5px 7px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font-size:12.5px; font-variant-numeric:tabular-nums; }
+.fd-more label.chk{ flex-direction:row; align-items:center; gap:6px; font-size:12px; color:var(--ink-2); }
 .isub{ margin-top:7px; font-size:11.5px; color:var(--ink-3); }
 .isub b{ color:var(--ink-2); font-weight:650; font-variant-numeric:tabular-nums; }
 /* --- bank texts (🏦 → Texts) --- */
@@ -1964,7 +1994,13 @@ function finMonth(id){
   if (!f.card) f.card = 0;
   return f;
 }
-/* Fixed deposits aren't monthly — one standing list of { bank, amt }. */
+/* Fixed deposits aren't monthly — one standing list of { bank, amt } plus, when known, what the
+   bank's app shows: rate (% a year), months (term), matures ('YYYY-MM-DD', the current term's end),
+   atMaturity (LKR paid out then), lien (LKR held against it, e.g. for a card) and renews (true).
+   asOf ('YYYY-MM-DD') is when the amount was last entered: one with a rate but no maturity (a money
+   market account) keeps growing, so it shows an estimate from then at that yearly rate. */
+const fdNow = (x, tk) => x.rate && !x.matures && x.asOf && tk > x.asOf
+  ? x.amt * (1 + x.rate / 100 * (Date.parse(tk) - Date.parse(x.asOf)) / 864e5 / 365) : x.amt;
 const FD_KEY = '_deposits';
 const fdPeek  = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : [];
 const fdWrite = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : (DB[FD_KEY] = []);
@@ -2449,6 +2485,11 @@ function seedDemo(){
   TASKS.filter(t => !t.type && (t.group === 'Morning' || t.group === 'Afternoon')).slice(0, 5)
     .forEach(t => t0.checks[t.id] = true);
   t0.water = 1400; t0.money = 640;
+  // two made-up fixed deposits, one with the bank app's details
+  DB[FD_KEY] = [
+    { bank:'Sample Bank', amt:250000, rate:10.25, months:6, matures:key(addDays(today(), 150)), atMaturity:262700, lien:200000, renews:true },
+    { bank:'Other Bank money market', amt:100000, rate:7.5, asOf:key(addDays(today(), -60)) },
+  ];
   // a few bank texts as the bridge would keep them: two counted, one skipped, three waiting
   const k0 = key(today()), k1 = key(addDays(today(), -1));
   DB[SMS_KEY] = [
@@ -3258,51 +3299,105 @@ function renderSmsBadge(){
   btn.setAttribute('aria-label', 'Finances: fixed deposits and monthly statement' + (n ? ` — ${n} bank text${n === 1 ? '' : 's'} to answer` : ''));
 }
 
-function renderDeposits(){
+function renderDeposits(editing = null){
   const pane = document.getElementById('bankPane');
   const list = fdPeek();
   const total = list.reduce((s,x)=>s+x.amt, 0);
-  const rows = list.map((x,i)=>`
-    <div class="big-item" data-i="${i}" title="Click to edit">
-      <span class="bi-note">${escHtml(x.bank)}</span>
-      <span class="bi-amt">${LKR(x.amt)}</span>
-      <button class="bi-del" type="button" aria-label="Remove deposit">✕</button>
-    </div>`).join('');
+  const atEnd = list.reduce((s,x)=>s+(x.atMaturity || x.amt), 0);
+  const lien = list.reduce((s,x)=>s+(x.lien || 0), 0);
+  const tk = key(today());
+  const dLong = k => { const [y,m,d] = k.split('-').map(Number); return `${d} ${MONTHS[m-1].slice(0,3)} ${y}`; };
+  const next = list.filter(x => x.matures && x.matures >= tk).sort((a,b) => a.matures < b.matures ? -1 : 1)[0];
+  const dShort = k => dLong(k).replace(/ \d{4}$/, m => k.slice(0,4) === tk.slice(0,4) ? '' : m);
+  const addMonths = (k, n) => { const [y,m,d] = k.split('-').map(Number); return key(new Date(y, m-1-n, d)); };
+  const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const card = (x, i) => {
+    const chips = [];
+    if (x.rate) chips.push(`<span class="fd-chip rate">${x.rate}%${x.matures ? '' : ' a year'}</span>`);
+    if (x.months) chips.push(`<span class="fd-chip">${x.months} months</span>`);
+    if (x.rate && !x.matures) chips.push(`<span class="fd-chip">No maturity</span>`);
+    if (x.renews) chips.push(`<span class="fd-chip">Renews</span>`);
+    if (x.lien) chips.push(`<span class="fd-chip lien" title="Held by the bank against it">Lien ${LKR(x.lien).replace('LKR ', '')}</span>`);
+    let body = '';
+    if (x.matures){
+      if (x.matures < tk) body = `<div class="fd-line"><span class="due">Matured ${dShort(x.matures)}${x.renews ? ' — update the renewed balance' : ''}</span></div>`;
+      else {
+        const left = days(tk, x.matures);
+        const from = x.months ? addMonths(x.matures, x.months) : null;
+        const pct = from && x.matures > from ? Math.min(100, Math.max(0, days(from, tk) / days(from, x.matures) * 100)) : null;
+        body = `<div class="fd-term">
+            ${pct != null ? `<div class="fd-bar" title="${Math.round(pct)}% of this term"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
+            <div class="fd-line"><span>Matures <b>${dShort(x.matures)}</b></span><span>${left} day${left === 1 ? '' : 's'} left</span></div>
+            ${x.atMaturity ? `<div class="fd-line"><span>Pays out</span><span><b>${LKR(x.atMaturity)}</b> <span class="up">+${LKR(x.atMaturity - x.amt).replace('LKR ', '')}</span></span></div>` : ''}
+          </div>`;
+      }
+    } else if (x.rate){
+      const now = fdNow(x, tk);
+      body = now - x.amt >= 1
+        ? `<div class="fd-term"><div class="fd-line"><span>About today</span><b>${LKR(now)}</b></div>
+             <div class="fd-line"><span>Grown since ${dShort(x.asOf)}</span><span class="up">+${LKR(now - x.amt).replace('LKR ', '')}</span></div></div>`
+        : `<div class="fd-line"><span>Grows all the time, from today</span></div>`;
+    }
+    return `<div class="fd-card ${editing === i ? 'editing' : ''}" data-i="${i}" title="Click to edit">
+        <button class="bi-del" type="button" aria-label="Remove deposit">✕</button>
+        <div class="fd-bank">${escHtml(x.bank)}</div>
+        <div class="fd-amt"><small>LKR</small>${Math.round(x.amt).toLocaleString('en-US')}</div>
+        ${chips.length ? `<div class="fd-chips">${chips.join('')}</div>` : ''}
+        ${body}
+      </div>`;
+  };
+  const rows = list.map(card).join('');
   pane.innerHTML = `
     <div class="ibox">
       <div class="fd-total"><span>Total in fixed deposits</span><b>${LKR(total)}</b></div>
-      ${list.length ? `<div class="isub">Across ${list.length} deposit${list.length===1?'':'s'}</div>` : ''}
+      ${list.length ? `<div class="isub">Across ${list.length} deposit${list.length===1?'':'s'}${atEnd > total ? ` · <b>${LKR(atEnd)}</b> at maturity` : ''}${lien ? ` · <b>${LKR(lien)}</b> held as lien` : ''}${next ? ` · next matures <b>${dLong(next.matures)}</b>` : ''}</div>` : ''}
     </div>
     <div class="ibox">
       <h4>Deposits</h4>
-      ${list.length ? `<div class="big-list">${rows}</div>` : `<div class="isub">No fixed deposits added yet.</div>`}
-      <div class="big-add-row">
+      ${list.length ? `<div class="fd-cards">${rows}</div>` : `<div class="isub">No fixed deposits added yet.</div>`}
+      <div class="big-add-row fd-add">
         <input class="big-note" id="fdBank" type="text" maxlength="40" placeholder="Bank" aria-label="Bank" />
         <input class="big-amt" id="fdAmt" type="number" min="0" step="1000" placeholder="Amount" inputmode="numeric" aria-label="Deposit amount" />
         <button class="big-save" id="fdSave" type="button">Add</button>
       </div>
+      <div class="fd-more">
+        <label>Rate %<input id="fdRate" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <label>Months<input id="fdMonths" type="number" min="1" step="1" inputmode="numeric" /></label>
+        <label>Matures<input id="fdMatures" type="date" /></label>
+        <label>At maturity<input id="fdEnd" type="number" min="0" step="1" inputmode="decimal" /></label>
+        <label>Lien<input id="fdLien" type="number" min="0" step="1000" inputmode="numeric" /></label>
+        <label class="chk"><input id="fdRenews" type="checkbox" /> Renews</label>
+      </div>
+      <div class="isub">Only bank and amount are needed; the rest is as the bank's app shows it.</div>
     </div>`;
 
-  const bankIn = pane.querySelector('#fdBank'), amtIn = pane.querySelector('#fdAmt');
-  const saveBtn = pane.querySelector('#fdSave');
+  const $ = id => pane.querySelector('#' + id);
+  const bankIn = $('fdBank'), amtIn = $('fdAmt'), saveBtn = $('fdSave');
+  const num = (id, dp = 0) => { const v = Number($(id).value); return v > 0 ? Math.round(v * 10**dp) / 10**dp : null; };
   let editIndex = null;
 
   function saveDeposit(){
     const bank = bankIn.value.trim().slice(0,40);
-    const amt = Math.max(0, Math.round(Number(amtIn.value)) || 0);
+    const amt = Math.max(0, Math.round(Number(amtIn.value) * 100) / 100 || 0);
     if (!bank){ bankIn.focus(); return; }
     if (!amt){ amtIn.focus(); return; }
+    const was = editIndex !== null ? fdPeek()[editIndex] : null;
+    const x = { bank, amt, asOf: was && was.amt === amt && was.asOf ? was.asOf : key(today()) };
+    const rate = num('fdRate', 2), months = num('fdMonths'), end = num('fdEnd', 2), lienAmt = num('fdLien', 2);
+    const matures = /^\d{4}-\d{2}-\d{2}$/.test($('fdMatures').value) ? $('fdMatures').value : null;
+    if (rate) x.rate = rate; if (months) x.months = months; if (matures) x.matures = matures;
+    if (end) x.atMaturity = end; if (lienAmt) x.lien = lienAmt; if ($('fdRenews').checked) x.renews = true;
     const fd = fdWrite();
-    if (editIndex !== null) fd[editIndex] = { bank, amt };
-    else fd.push({ bank, amt });
+    if (editIndex !== null) fd[editIndex] = x;
+    else fd.push(x);
     save(); renderDeposits();
     document.getElementById('fdBank').focus();
   }
   saveBtn.addEventListener('click', saveDeposit);
-  [bankIn, amtIn].forEach(el => el.addEventListener('keydown', ev=>{
+  pane.querySelectorAll('.big-add-row input, .fd-more input:not([type=checkbox])').forEach(el => el.addEventListener('keydown', ev=>{
     if (ev.key === 'Enter'){ ev.preventDefault(); saveDeposit(); }
   }));
-  pane.querySelectorAll('.big-item').forEach(row=>{
+  pane.querySelectorAll('.fd-card').forEach(row=>{
     row.addEventListener('click', ev=>{
       const i = Number(row.dataset.i);
       if (ev.target.closest('.bi-del')){
@@ -3313,7 +3408,10 @@ function renderDeposits(){
       const x = list[i]; if (!x) return;
       editIndex = i;
       bankIn.value = x.bank; amtIn.value = x.amt;
+      $('fdRate').value = x.rate || ''; $('fdMonths').value = x.months || ''; $('fdMatures').value = x.matures || '';
+      $('fdEnd').value = x.atMaturity || ''; $('fdLien').value = x.lien || ''; $('fdRenews').checked = !!x.renews;
       saveBtn.textContent = 'Save';
+      pane.querySelectorAll('.fd-card').forEach(c => c.classList.toggle('editing', c === row));
       amtIn.focus();
     });
   });

@@ -713,6 +713,9 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .tracker .big-list.more{ padding-right:4px; }
 .tracker .big-item{ height:31px; box-sizing:border-box; flex:none; }
 .big-item .bi-date{ flex:none; width:44px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+.big-item .bi-move{ flex:none; padding:1px 7px; border-radius:99px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink-3); font-size:10.5px; font-weight:650; transition:color .2s, border-color .2s; }
+.big-item .bi-move:hover{ color:var(--ink); border-color:var(--line-2); }
+.big-item .bi-for{ font-style:normal; font-size:10.5px; color:var(--ink-3); }
 .big-item .bi-amt{ flex:none; font-weight:650; font-variant-numeric:tabular-nums; color:var(--ink); }
 .big-item .bi-del{ flex:none; width:18px; height:18px; border-radius:50%; display:grid; place-items:center; color:var(--ink-3); font-size:10px; transition:background .2s, color .2s; }
 .big-item .bi-del:hover{ background:var(--bad-soft); color:var(--bad-ink); }
@@ -1983,6 +1986,11 @@ const escHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;'
 const FIN_KEY = '_finance';
 const isDayKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
 const monthId = (y, m) => `${y}-${String(m+1).padStart(2,'0')}`;
+/* Money in from the 25th on (the salary) is for the next month: the month an income dated `k` counts in.
+   Same rule as incomeMonth() in instinct-bridge/src/money-texts.js. */
+const INCOME_NEXT_FROM = 25;
+const incomeMonth = k => { const y = Number(k.slice(0,4)), m = Number(k.slice(5,7)) - 1;
+  return Number(k.slice(8)) >= INCOME_NEXT_FROM ? monthId(m === 11 ? y+1 : y, (m+1) % 12) : k.slice(0,7); };
 function finPeek(id){
   const f = (DB[FIN_KEY] || {})[id] || {};
   return { income: Array.isArray(f.income) ? f.income : [], card: f.card || 0 };
@@ -2040,9 +2048,9 @@ function smsEffect(x, as, sign){
   } else if (as === 'card'){
     const f = finMonth(k.slice(0, 7)); f.card = Math.max(0, Math.round((f.card || 0) + sign * amt));
   } else if (as === 'income'){
-    const f = finMonth(k.slice(0, 7));
+    const f = finMonth(incomeMonth(k));
     if (sign > 0) f.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
-    else f.income = f.income.filter(i => i.sms !== x.id);
+    else Object.values(DB[FIN_KEY] || {}).forEach(mf => { if (Array.isArray(mf.income)) mf.income = mf.income.filter(i => i.sms !== x.id); });   // wherever it was moved
   }
 }
 /** Count text `id` as daily (an expense) | income | card (a card payment) | none. */
@@ -3097,15 +3105,23 @@ function renderIncome(){
   const dim = new Date(y, m+1, 0).getDate();
   const lo = `${id}-01`, hi = `${id}-${String(dim).padStart(2,'0')}`;
   const tk = key(today());
+  // money paid in at the end of one month for the next (a salary on the 30th) counts for the next:
+  // its entry keeps its real date and sits in the month it's for
+  const prevId = monthId(m ? y : y-1, m ? m-1 : 11), nextId = monthId(m === 11 ? y+1 : y, (m+1) % 12);
+  const early = `${prevId}-20`;
+  const shortMon = k => MONTHS[Number(k.slice(5,7)) - 1].slice(0,3);
   const defDate = tk >= lo && tk <= hi ? tk : lo;
 
   const rows = f.income.map((x,i)=>({ ...x, i }))
     .sort((a,b)=> a.date.localeCompare(b.date))
     .map(x=>{
-      const dd = Number(x.date.slice(8));
+      const dd = Number(x.date.slice(8)), before = x.date < lo;
+      const move = before ? `<button class="bi-move" data-to="${prevId}" type="button" title="Count it in ${MONTHS[Number(prevId.slice(5))-1]} instead">← ${shortMon(prevId + '-01')}</button>`
+                 : dd >= 20 ? `<button class="bi-move" data-to="${nextId}" type="button" title="Paid in for next month: count it in ${MONTHS[Number(nextId.slice(5))-1]}">→ ${shortMon(nextId + '-01')}</button>` : '';
       return `<div class="big-item" data-i="${x.i}" title="Click to edit">
-        <span class="bi-date">${dd} ${MONTHS[m].slice(0,3)}</span>
-        <span class="bi-note">${escHtml(x.note || 'Income')}</span>
+        <span class="bi-date">${dd} ${shortMon(x.date)}</span>
+        <span class="bi-note">${escHtml(x.note || 'Income')}${before ? ' <em class="bi-for">for ' + MONTHS[m].slice(0,3) + '</em>' : ''}</span>
+        ${move}
         <span class="bi-amt">${LKR(x.amt)}</span>
         <button class="bi-del" data-i="${x.i}" type="button" aria-label="Remove income">✕</button>
       </div>`;
@@ -3116,11 +3132,12 @@ function renderIncome(){
       <h4>Income</h4>
       ${f.income.length ? `<div class="big-list">${rows}</div>` : `<div class="isub">Nothing logged for ${MONTHS[m]} yet.</div>`}
       <div class="big-add-row">
-        <input class="big-date" id="finDate" type="date" min="${lo}" max="${hi}" value="${defDate}" aria-label="Income date" />
+        <input class="big-date" id="finDate" type="date" min="${early}" max="${hi}" value="${defDate}" aria-label="Income date" title="A date late last month counts it for ${MONTHS[m]}" />
         <input class="big-amt" id="finAmt" type="number" min="0" step="100" placeholder="Amount" inputmode="numeric" aria-label="Income amount" />
         <input class="big-note" id="finNote" type="text" maxlength="40" placeholder="From? (optional)" aria-label="Income source" />
         <button class="big-save" id="finSave" type="button">Add</button>
       </div>
+      <div class="isub">Money in from the ${INCOME_NEXT_FROM}th on counts for the next month (it keeps its date).</div>
     </div>
     <div class="ibox">
       <h4>Credit card</h4>
@@ -3137,11 +3154,12 @@ function renderIncome(){
   function saveIncome(){
     const amt = Math.max(0, Math.round(Number(amtIn.value)) || 0);
     if (!amt){ amtIn.focus(); return; }
-    const date = dateIn.value >= lo && dateIn.value <= hi ? dateIn.value : defDate;
+    const date = dateIn.value >= early && dateIn.value <= hi ? dateIn.value : defDate;
     const item = { date, amt, note: noteIn.value.trim().slice(0,40) };
     const fm = finMonth(id);
     if (editIndex !== null && fm.income[editIndex] && fm.income[editIndex].sms) item.sms = fm.income[editIndex].sms;   // still from that bank text
     if (editIndex !== null) fm.income[editIndex] = item;
+    else if (date >= lo) finMonth(incomeMonth(date)).income.push(item);   // from the 25th: next month's
     else fm.income.push(item);
     save(); renderIncome();
     document.getElementById('finAmt').focus();
@@ -3156,6 +3174,13 @@ function renderIncome(){
       const i = Number(row.dataset.i);
       if (ev.target.closest('.bi-del')){
         finMonth(id).income.splice(i, 1);
+        save(); renderIncome();
+        return;
+      }
+      const mv = ev.target.closest('.bi-move');
+      if (mv){                                           // to the month it's for, bank-text link and all
+        const [x] = finMonth(id).income.splice(i, 1);
+        finMonth(mv.dataset.to).income.push(x);
         save(); renderIncome();
         return;
       }
@@ -3463,11 +3488,12 @@ function renderStatement(){
 
   // the statement itself — dated lines first, then the month-wide ones
   const lines = [
-    ...f.income.map(x=>({ d:Number(x.date.slice(8)), n:x.note || 'Income', a:x.amt, in:true })),
+    ...f.income.map(x=>({ d: x.date.slice(0,7) === id ? Number(x.date.slice(8)) : 0, lab: x.date.slice(0,7) === id ? null : `${MONTHS[Number(x.date.slice(5,7))-1].slice(0,3)} ${Number(x.date.slice(8))}`,
+                          n:x.note || 'Income', a:x.amt, in:true })),
     ...r.bigItems.map(b=>({ d:b.d, n:b.note || 'Big purchase', a:b.amt, in:false })),
   ].sort((a,b)=> a.d - b.d || (b.in - a.in));
   const stmt = lines.map(x=>`
-      <div><span class="d">${mon} ${x.d}</span><span class="n">${escHtml(x.n)}</span>
+      <div><span class="d">${x.lab || mon + ' ' + x.d}</span><span class="n">${escHtml(x.n)}</span>
         <span class="a ${x.in ? 'in' : ''}">${x.in ? '+' : '−'} ${LKR(x.a)}</span></div>`).join('')
     + (r.total ? `<div><span class="d">${mon}</span><span class="n">Daily spending · ${r.days} day${r.days===1?'':'s'}</span>
         <span class="a">− ${LKR(r.total)}</span></div>` : '')

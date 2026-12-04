@@ -175,6 +175,15 @@ export function textView(x){
            ...(x.status === 'pending' ? { question: question(x) } : {}), text: x.text };
 }
 
+/** Money in from the 25th on (the salary) is for the next month: a date in the month an income dated `k`
+    counts in. Same rule as incomeMonth() in index.html. */
+export const INCOME_NEXT_FROM = 25;
+export function incomeMonth(k){
+  const y = Number(k.slice(0, 4)), m = Number(k.slice(5, 7));
+  if (Number(k.slice(8)) < INCOME_NEXT_FROM) return k;
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+}
+
 /** The changes to make for `x` counted as `as`, or taken back (`sign` −1). Returns [{key, fn, what}]. */
 export function effects(x, as, sign, monthOf){
   const amt = totalOf(x), k = x.date, note = (textTitle(x) || 'Bank').slice(0, 40);
@@ -193,10 +202,10 @@ export function effects(x, as, sign, monthOf){
     m.card = Math.max(0, Math.round((m.card || 0) + sign * amt));
     return f; } }];
   if (as === 'income') return [{ key: '_finance', what: `money text ${sign > 0 ? '+' : '−'}income ${k}`, fn: f => {
-    f = f || {}; const id = monthOf(k); const m = f[id] = { income: [], card: 0, ...(f[id] || {}) };
+    f = f || {}; const id = monthOf(incomeMonth(k)); const m = f[id] = { income: [], card: 0, ...(f[id] || {}) };
     m.income = [...(m.income || [])];
     if (sign > 0) m.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
-    else m.income = m.income.filter(i => i.sms !== x.id);
+    else Object.values(f).forEach(mf => { if (mf && Array.isArray(mf.income)) mf.income = mf.income.filter(i => i.sms !== x.id); });   // wherever it was moved
     return f; } }];
   return [];
 }

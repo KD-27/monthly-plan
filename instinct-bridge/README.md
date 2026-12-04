@@ -42,7 +42,7 @@ else, and works while the bridge is read-only. `src/money-texts.js` reads the te
 |---|---|
 | Card purchase, online payment (HNB *SMS ALERT: PURCHASE / INTERNET*), any other debit | added to that day's spending |
 | ATM withdrawal | added to that day's spending, with the ATM fee |
-| Money in (*credited*) | waits: income, or not? |
+| Money in (*credited*) | waits: income, or not? Income dated from the 25th counts for the next month (the salary), keeping its date — `incomeMonth()`, the same rule as the app's |
 | A debit whose reason looks like a transfer (MB:…, CEFT …) | waits: an expense, a credit-card payment, or my own money? |
 | Credit-card bill payment (*Credit Card Pmt* debit) | added to that month's Credit card line; the card's *Thank you for your payment* text is kept, not counted again |
 | SOLO wallet top-up, *reload*, *TRTR* (in or out) | my own money moving, never counted — the reload itself (*SOLO Bill Pmt./DIALOG*) counts as spending |

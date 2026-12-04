@@ -32,6 +32,44 @@ file, its import and `scheduled` in `index.js`, the `[triggers]` block in `wrang
 two secrets. `POST /api/inbox/run` (with the key) runs it at once; `POST /api/write-test` answers
 even while read-only and changes nothing — it shows whether a caller can send POST at all.
 
+## Bank texts from the phone
+
+The phone runs **SMS Forwarder** (from F-Droid). It sends each bank text to `POST /api/sms` with its
+own key, `SMS_KEY` — a different key from Instinct's, which opens that one address and nothing
+else, and works while the bridge is read-only. `src/money-texts.js` reads the text:
+
+| The text | What happens |
+|---|---|
+| Card purchase, online payment (HNB *SMS ALERT: PURCHASE / INTERNET*), any other debit | added to that day's spending |
+| ATM withdrawal | added to that day's spending, with the ATM fee |
+| Money in (*credited*) | waits: income, or not? |
+| A debit whose reason looks like a transfer | waits: spending, or a move to my own account? |
+| Something with an amount it can't place | waits: what was it? |
+| Credit-card bill payment, balance alerts | kept, never counted (the swipes were counted as they happened) |
+| One-time codes | dropped, never stored |
+
+Every text is kept under `_sms` with card and account numbers cut to their last 4 digits; the same
+text twice (a retry) is kept once. A waiting text is answered in the app (🏦 → Texts) or by Instinct
+with `POST /api/money-text {id|match, as: daily|big|income|none}` (or the Notion inbox's "money text"
+action); answering a counted one again moves it, taking the old amount back first. Bank-text changes
+stay out of `/api/undo` — they're corrected by answering again.
+
+**Setup**
+
+1. `npx wrangler secret put SMS_KEY` (a long random string, different from `API_SECRET_KEY`), then
+   `npx wrangler deploy`.
+2. In SMS Forwarder, tap **+** and make one rule per bank sender (the sender's name exactly as
+   Messages shows it, e.g. `HNB`):
+   - URL: `https://<your worker>.workers.dev/api/sms`
+   - Headers: `{"Authorization": "Bearer <SMS_KEY>"}`
+   - Message template: leave the default (`from`, `text`, `sentStamp`, `receivedStamp`, `sim`). A
+     form post or plain text works too.
+3. In Android settings, turn battery optimisation off for SMS Forwarder.
+4. Check: the next bank text shows up in 🏦 → Texts within a few seconds. `npx wrangler tail`
+   shows each call.
+
+If the phone is lost, `npx wrangler secret put SMS_KEY` with a new value cuts it off at once.
+
 ## Safety
 
 - Only someone with the key gets in; the Firebase key never leaves Cloudflare.
@@ -81,7 +119,9 @@ All take and return JSON; every request needs `Authorization: Bearer <API_SECRET
 | `GET/POST/PATCH/DELETE /api/note(s)` | `{text, color?}` · `{id\|match, text?\|append?}` |
 | `GET/POST/PATCH/DELETE /api/deadline(s)` | `{title, due, note?}` · `{id\|match, status?: done\|cancelled\|open, …}` · DELETE `{id\|match}` (a linked map keeps its boxes) |
 | `GET/POST/PATCH/DELETE /api/mindmap(s)` | `{title, branches, deadline?}` · `{id\|match, add?:{under?, items}, tick?, untick?, rename?, remove?}` |
-| `GET /api/log` · `POST /api/undo` | recent changes · take the last one back |
+| `GET /api/money-texts?status=` · `POST /api/money-text` | bank texts (pending, logged, skipped, all) · `{id\|match, as: daily\|big\|income\|none}` |
+| `POST /api/sms` | the phone's bank texts — `SMS_KEY` only (see above) |
+| `GET /api/log` · `POST /api/undo` | recent changes · take the last one back (not bank texts) |
 
 Dates take `today`, `yesterday`, a weekday, `20 Oct` or `YYYY-MM-DD`; "today" is Sri Lanka time
 (`TZ_OFFSET_MINUTES`). Tasks are matched loosely by their words; when a phrase could be two

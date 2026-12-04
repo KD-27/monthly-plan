@@ -20,8 +20,11 @@
    FIREBASE_PRIVATE_KEY. Plain vars (wrangler.toml): FIREBASE_PROJECT_ID,
    USER_UID, COLLECTION ('db' for the real log, 'demo' for the demo's),
    TZ_OFFSET_MINUTES (330 = Sri Lanka), READ_ONLY ('1' = only GET is answered).
+   SMS_KEY (secret) is the phone's own key for POST /api/sms — bank texts from the
+   SMS Forwarder app; it opens that one address and nothing else (money-texts.js).
    ============================================================ */
 import { runInbox } from './notion-inbox.js';
+import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, ANSWERS } from './money-texts.js';
 
 /* ---- the app's fixed rules (index.html → CONFIG / SCORING) ---- */
 const WATER_TARGET_ML = 3000;
@@ -58,7 +61,10 @@ async function handle(request, env, { internal = false } = {}){
   const path = url.pathname.replace(/\/+$/, '');
   try {
     if (path === '' || path === '/api') return json({ ok: true, app: 'Monthly Plan bridge', start: 'GET /api/help' });
-    if (!internal){
+    const phone = path === '/api/sms';                  // the phone's bank texts: its own key, open while read-only
+    if (phone && internal) throw new Bad('Bank texts come from the phone only.', 403);
+    if (phone) await authorize(request, env, 'SMS_KEY');
+    else if (!internal){
       await authorize(request, env);
       if (path === '/api/inbox/run') return json({ ok: true, inbox: await runInbox(env, handle) });   // run the inbox now, not at the next minute
       if (env.READ_ONLY === '1' && request.method !== 'GET' && path !== '/api/write-test')
@@ -80,10 +86,10 @@ async function handle(request, env, { internal = false } = {}){
 /* ============================================================
    AUTH — the bearer token, compared in constant time
    ============================================================ */
-async function authorize(request, env){
-  const given = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  if (!env.API_SECRET_KEY) throw new Bad('The bridge has no API_SECRET_KEY set.', 500);
-  if (!given || !(await sameText(given, env.API_SECRET_KEY))) throw new Bad('Unauthorized', 401);
+async function authorize(request, env, name = 'API_SECRET_KEY'){
+  const given = (request.headers.get('Authorization') || request.headers.get('X-Api-Key') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!env[name]) throw new Bad(`The bridge has no ${name} set.`, 500);
+  if (!given || !(await sameText(given, env[name]))) throw new Bad('Unauthorized', 401);
 }
 async function sameText(a, b){
   const enc = new TextEncoder();
@@ -187,7 +193,7 @@ function firestore(env){
 
 /** Read k, change it, write it back — again from the top if the app changed it in between.
     `fn` gets a copy of the current value (undefined if none) and returns the new one. */
-async function change(ctx, k, what, fn){
+async function change(ctx, k, what, fn, { silent = false } = {}){
   for (let attempt = 0; attempt < 4; attempt++){
     const cur = await ctx.fs.get(k);
     const next = fn(cur.value === undefined ? undefined : structuredClone(cur.value));
@@ -196,7 +202,7 @@ async function change(ctx, k, what, fn){
       if (next === undefined) await ctx.fs.del(k, cur.updateTime);
       else await ctx.fs.put(k, next, cur.updateTime);
     } catch (err){ if (err instanceof Conflict) continue; throw err; }
-    await ctx.fs.log({ what, key: k, before: cur.value, after: next });
+    if (!silent) await ctx.fs.log({ what, key: k, before: cur.value, after: next });   // bank texts stay out of Instinct's undo
     return next;
   }
   throw new Bad('The app was saving the same thing at that moment — please try again.', 409);
@@ -208,15 +214,17 @@ async function change(ctx, k, what, fn){
 async function makeContext(request, env, url){
   if (!env.FIREBASE_PROJECT_ID || !env.USER_UID) throw new Bad('The bridge is missing FIREBASE_PROJECT_ID or USER_UID.', 500);
   const fs = firestore(env);
-  let body = {};
+  let body = {}, raw = '';
   if (request.method !== 'GET'){
-    const text = await request.text();
-    if (text.trim()) { try { body = JSON.parse(text); } catch { throw new Bad('The request body must be JSON.'); } }
+    raw = await request.text();
+    // the phone's texts may come as a form or unescaped JSON — money-texts.js reads those itself
+    if (raw.trim() && url.pathname.replace(/\/+$/, '') !== '/api/sms'){ try { body = JSON.parse(raw); } catch { throw new Bad('The request body must be JSON.'); } }
   }
   const offset = Number(env.TZ_OFFSET_MINUTES ?? 330);
   const config = await fs.config() || {};
   for (const k of ['id', 'match']) if (body[k] == null && url.searchParams.get(k)) body[k] = url.searchParams.get(k);
-  return { env, url, body, fs, config, offset, today: dayKey(new Date(Date.now() + offset * 60000)), q: k => url.searchParams.get(k) };
+  return { env, url, body, raw, contentType: request.headers.get('Content-Type') || '', fs, config, offset,
+           today: dayKey(new Date(Date.now() + offset * 60000)), q: k => url.searchParams.get(k) };
 }
 
 const pad = n => String(n).padStart(2, '0');
@@ -361,6 +369,7 @@ const ROUTES = {
       last_7_days_average: week.length ? Math.round(week.reduce((s, v) => s + v, 0) / week.length * 10) / 10 : null,
       open_deadlines: dl.slice(0, 8).map(d => deadlineView(ctx, d)),
       notes: (all._notes || []).length, mind_maps: (all._mindmaps || []).map(m => m.root.text || '(untitled)'),
+      money_texts_pending: (all[SMS_KEY] || []).filter(x => x.status === 'pending').map(textView),
     };
   },
   'GET /api/day': async ctx => { const k = parseDate(ctx, ctx.q('date')); return { day: dayView(ctx, k, (await ctx.fs.get(k)).value) }; },
@@ -565,6 +574,56 @@ const ROUTES = {
     return { deleted: gone };
   },
 
+  /* ---- bank texts (money-texts.js) ---- */
+  /* from the phone's SMS Forwarder (SMS_KEY): read it, keep it, count it */
+  'POST /api/sms': async ctx => {
+    const fwd = readForwarded(ctx.raw, ctx.contentType), r = readText(fwd.text);
+    if (r.kind === 'code') return { stored: false, why: 'a one-time code — never kept' };
+    const flat = fwd.text.replace(/\s+/g, ' ').trim();
+    const id = (await sha(`${fwd.from}|${flat}`)).slice(0, 16);
+    let date = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : fwd.at ? dayKey(new Date(fwd.at + ctx.offset * 60000)) : ctx.today;
+    if (date > ctx.today || date < addDaysKey(ctx.today, -400)) date = ctx.today;
+    const counts = r.kind === 'spend' || r.kind === 'atm';
+    const item = { id, at: stamp(ctx), from: fwd.from.slice(0, 30), kind: r.kind, date,
+      ...(r.amount != null ? { amount: r.amount } : {}), ...(r.fee ? { fee: r.fee } : {}), ...(r.place ? { place: r.place } : {}),
+      ...(r.how ? { how: r.how } : {}), ...(r.why ? { why: r.why } : {}),
+      status: counts ? 'logged' : r.kind === 'skip' ? 'skipped' : 'pending', ...(counts ? { as: 'daily' } : {}),
+      text: maskNumbers(fwd.text).slice(0, 400) };
+    let dup = false;
+    await change(ctx, SMS_KEY, 'money text', cur => {
+      const list = cur || [];
+      if (list.some(x => x.id === id)){ dup = true; return list; }
+      return trimList([item, ...list]);
+    }, { silent: true });
+    if (dup) return { stored: false, why: 'already have this text' };
+    if (counts){
+      try { await applyAnswer(ctx, item, null, 'daily'); }
+      catch (err){ await setText(ctx, id, x => ({ ...x, status: 'pending', as: undefined })); throw err; }
+    }
+    return { stored: true, text: textView(item) };
+  },
+  'GET /api/money-texts': async ctx => {
+    const list = (await ctx.fs.get(SMS_KEY)).value || [], want = ctx.q('status') || 'pending';
+    const shown = want === 'all' ? list.slice(0, 40) : list.filter(x => x.status === want);
+    return { pending: list.filter(x => x.status === 'pending').length, money_texts: shown.map(textView) };
+  },
+  /* answer a pending text, or change what a logged one counted as: daily | big | income | none */
+  'POST /api/money-text': async ctx => {
+    const b = ctx.body, as = String(b.as || '').toLowerCase().trim();
+    if (!ANSWERS.includes(as)) throw new Bad(`Say what it was: "as" is one of ${ANSWERS.join(', ')}.`);
+    const list = (await ctx.fs.get(SMS_KEY)).value || [];
+    const x = pickText(list, b);
+    const was = x.status === 'logged' ? x.as : null;
+    if (was === as) return { changed: 'nothing — it already counts that way', text: textView(x) };
+    const next = { ...x, status: 'logged', as };
+    await setText(ctx, x.id, cur => {
+      if (cur.status !== x.status || cur.as !== x.as) throw new Bad('That text was answered in the app a moment ago — look again.', 409);
+      return next;
+    });
+    await applyAnswer(ctx, x, was, as);
+    return { changed: `${textView(x).what}: ${as === 'none' ? 'not counted' : as === 'daily' ? 'daily spending' : as === 'big' ? 'big purchase' : 'income'}`, text: textView(next) };
+  },
+
   /* ---- safety: what changed, and taking it back ---- */
   'GET /api/log': async ctx => ({ changes: (await ctx.fs.recent(Math.min(Number(ctx.q('limit')) || 10, 30))).map(e => ({ at: e.at, what: e.what, undone: e.undone })) }),
   'POST /api/undo': async ctx => {
@@ -578,6 +637,35 @@ const ROUTES = {
     return { undid: last.what, at: last.at };
   },
 };
+
+/* ---- bank texts: helpers ---- */
+async function sha(s){ return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function setText(ctx, id, fn){
+  await change(ctx, SMS_KEY, 'money text', cur => (cur || []).map(x => {
+    if (x.id !== id) return x;
+    const y = fn(x); Object.keys(y).forEach(k => y[k] === undefined && delete y[k]); return y;
+  }), { silent: true });
+}
+/** Take back what `x` counted as before (was), then count it as `as`. */
+async function applyAnswer(ctx, x, was, as){
+  const monthOf = k => k.slice(0, 7);
+  for (const step of [...(was ? effects(x, was, -1, monthOf) : []), ...effects(x, as, 1, monthOf)])
+    await change(ctx, step.key, step.what, step.fn, { silent: true });
+}
+/** A text by id, or by words / its amount — pending ones first; asks back when two fit. */
+function pickText(list, by){
+  if (by.id){ const x = list.find(i => i.id === by.id); if (x) return x; throw new Bad(`No bank text with id ${by.id}.`, 404); }
+  const m = String(by.match ?? by.amount ?? '').toLowerCase().trim();
+  if (!m) throw new Bad('Say which bank text — give "id", or "match" (words from it, or its amount).');
+  const n = Number(m.replace(/,/g, ''));
+  const fits = x => (isFinite(n) && n > 0 && (Math.round(x.amount) === Math.round(n) || Math.round((x.amount || 0) + (x.fee || 0)) === Math.round(n)))
+    || `${textView(x).what} ${x.text}`.toLowerCase().includes(m);
+  const hits = list.filter(fits), pending = hits.filter(x => x.status === 'pending');
+  const pool = pending.length ? pending : hits;
+  if (pool.length === 1) return pool[0];
+  if (!pool.length) throw new Bad(`No bank text matches "${m}".`, 404, { options: list.filter(x => x.status === 'pending').map(x => ({ id: x.id, text: textView(x).what + ' · ' + textView(x).total })) });
+  throw new Bad(`More than one bank text matches "${m}" — which one?`, 409, { options: pool.slice(0, 8).map(x => ({ id: x.id, text: `${x.date} ${textView(x).what} · ${textView(x).total}` })) });
+}
 
 /* ---- helpers for the lists ---- */
 function noteView(n){ return { id: n.id, text: htmlToText(n.html), color: n.color, updated: n.updated }; }
@@ -646,5 +734,6 @@ const HELP = [
   'GET  /api/notes · POST /api/note {text, color?} · PATCH /api/note {id|match, text?|append?, color?} · DELETE /api/note {id|match}',
   'GET  /api/deadlines?status=open|done|cancelled|all · POST /api/deadline {title, due, note?} · PATCH /api/deadline {id|match, status?, title?, due?, note?} · DELETE /api/deadline {id|match}',
   'GET  /api/mindmaps · GET /api/mindmap?match=… · POST /api/mindmap {title, branches, deadline?} · PATCH /api/mindmap {id|match, add?:{under?, items}, tick?, untick?, rename?:{box?, to}, remove?} · DELETE /api/mindmap {id|match}',
-  'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back',
+  'GET  /api/money-texts?status=pending|logged|skipped|all — bank texts from the phone · POST /api/money-text {id|match, as: daily|big|income|none} — say what one was',
+  'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back (not bank texts: answer those again instead)',
 ];

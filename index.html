@@ -211,6 +211,31 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .fd-total b{ font-size:22px; font-weight:700; letter-spacing:-.02em; color:var(--ink); font-variant-numeric:tabular-nums; }
 .isub{ margin-top:7px; font-size:11.5px; color:var(--ink-3); }
 .isub b{ color:var(--ink-2); font-weight:650; font-variant-numeric:tabular-nums; }
+/* --- bank texts (🏦 → Texts) --- */
+.fin-tabs .s{ display:none; }
+@media (max-width:480px){ .fin-tabs .l{ display:none; } .fin-tabs .s{ display:inline; } .fin-tabs button{ padding:7px 4px; } }
+.fin-tabs .tab-n{ display:inline-block; min-width:17px; margin-left:5px; padding:0 5px; border-radius:99px; background:var(--mid); color:var(--on-ink);
+  font-size:10.5px; line-height:17px; font-weight:700; font-variant-numeric:tabular-nums; vertical-align:1px; }
+.coin-btn{ position:relative; }
+.coin-btn .coin-n{ position:absolute; top:-3px; right:-5px; min-width:17px; padding:0 4px; border-radius:99px; background:var(--mid); color:var(--on-ink);
+  border:2px solid var(--bg); font-size:10px; line-height:15px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; pointer-events:none; }
+.sms-list{ display:flex; flex-direction:column; gap:6px; }
+.sms-item{ padding:7px 10px; border-radius:var(--r-sm); background:var(--surface); border:1px solid var(--line); font-size:12.5px; }
+.sms-item[data-row]{ cursor:pointer; transition:border-color .2s; }
+.sms-item[data-row]:hover{ border-color:var(--line-2, #BFD3DC); }
+.sms-item.wait{ border-color:var(--mid-line); background:var(--mid-soft); padding:9px 11px; }
+.sms-item.skip .n, .sms-item.skip b{ color:var(--ink-3); font-weight:500; }
+.sms-top{ display:flex; align-items:baseline; gap:8px; min-width:0; }
+.sms-top .d{ flex:none; width:44px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+.sms-top .n{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink-2); }
+.sms-top b{ flex:none; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
+.sms-top b.in{ color:var(--good-ink); }
+.sms-as{ flex:none; font-style:normal; font-size:10.5px; font-weight:650; color:var(--ink-3); width:84px; text-align:right; }
+.sms-as.daily{ color:var(--ink-2); } .sms-as.income{ color:var(--good-ink); }
+.sms-q{ margin-top:6px; color:var(--ink-2); line-height:1.4; }
+.sms-raw{ margin-top:6px; padding:6px 8px; border-radius:6px; background:var(--surface-2); color:var(--ink-3); font-size:11.5px; line-height:1.4; white-space:pre-wrap; word-break:break-word; }
+.sms-ans{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.sms-ans .chip{ padding:5px 11px; }
 
 .ibig{ display:flex; align-items:center; gap:13px; }
 .idisc{ width:46px; height:46px; flex:none; display:grid; place-items:center; border-radius:50%;
@@ -1941,6 +1966,48 @@ const fdPeek  = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : [];
 const fdWrite = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : (DB[FD_KEY] = []);
 const FIN_COLORS = { daily:'#3A72B5', big:'#D26A3A', card:'#23A073' };   // validated categorical set
 
+/* Bank texts — SMS from the phone's SMS Forwarder app, read by the Instinct bridge
+   (instinct-bridge/src/money-texts.js) and kept newest first under _sms. Purchases,
+   online payments and ATM withdrawals are counted as daily spending on arrival; money
+   coming in, transfers and texts it couldn't read wait here ('pending') to be answered.
+   An answer, here or through Instinct, counts it as daily spending, a big purchase,
+   income or nothing, taking back what it counted as before — the same steps as the
+   bridge's effects(), so both sides keep one log. */
+const SMS_KEY = '_sms';
+const smsAll = () => Array.isArray(DB[SMS_KEY]) ? DB[SMS_KEY] : [];
+const smsPending = () => smsAll().filter(x => x.status === 'pending');
+const smsTotal = x => Math.round(((x.amount || 0) + (x.fee || 0)) * 100) / 100;
+function smsTitle(x){
+  if (x.kind === 'skip') return x.why ? x.why[0].toUpperCase() + x.why.slice(1) : 'No money moved';
+  if (x.kind === 'atm') return 'ATM withdrawal' + (x.place ? ' · ' + x.place : '');
+  const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : null;
+  const word = { spend:'Spent', credit:'Money in', transfer:'Money out', unknown:'Bank text' }[x.kind] || 'Bank text';
+  return (how ? how + ' · ' : word + (x.place ? ' · ' : '')) + (x.place || '');
+}
+function smsEffect(x, as, sign){
+  const amt = smsTotal(x), k = x.date;
+  if (as === 'daily'){ const e = entry(k); e.money = Math.max(0, Math.round((e.money || 0) + sign * amt)); }
+  else if (as === 'big'){
+    const e = entry(k);
+    if (sign > 0) e.big.push({ amt: Math.round(amt), note: smsTitle(x).slice(0, 40), sms: x.id });
+    else { const i = e.big.findIndex(b => b.sms === x.id); if (i >= 0) e.big.splice(i, 1); }
+  } else if (as === 'income'){
+    const f = finMonth(k.slice(0, 7));
+    if (sign > 0) f.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
+    else f.income = f.income.filter(i => i.sms !== x.id);
+  }
+}
+/** Count text `id` as daily | big | income | none. */
+function smsAnswer(id, as){
+  const x = smsAll().find(t => t.id === id); if (!x) return;
+  const was = x.status === 'logged' ? x.as : null;
+  if (was === as) return;
+  if (was) smsEffect(x, was, -1);
+  smsEffect(x, as, 1);
+  x.status = 'logged'; x.as = as;
+  save();
+}
+
 /* Weight: one weigh-in a week — Monday morning, before food, on the same
    Mon–Sun week the gym rule already uses. Deliberately outside the 100 points:
    the scale answers to biology as much as to effort, so a reading earns a
@@ -2275,7 +2342,8 @@ function cloudRedraw(keys){
   const ks = [...CLOUD.redraw]; CLOUD.redraw.clear();
   if (!ks.length) return;
   if (ks.includes('_prefs')) applyPrefs();
-  renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNotes();
+  renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNotes(); renderSmsBadge();
+  if (ks.includes(SMS_KEY) && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
   if (currentView === 'analytics') renderAnalytics();
   if (openDate && ks.includes(key(openDate))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
   announceRankChange();
@@ -2366,6 +2434,22 @@ function seedDemo(){
   TASKS.filter(t => !t.type && (t.group === 'Morning' || t.group === 'Afternoon')).slice(0, 5)
     .forEach(t => t0.checks[t.id] = true);
   t0.water = 1400; t0.money = 640;
+  // a few bank texts as the bridge would keep them: two counted, one skipped, three waiting
+  const k0 = key(today()), k1 = key(addDays(today(), -1));
+  DB[SMS_KEY] = [
+    { id:'demo6', date:k0, kind:'unknown', amount:2450, status:'pending', from:'HNB',
+      text:'Your card ending ••1234 was used for LKR 2,450.00 at KEELLS SUPER today.' },
+    { id:'demo5', date:k0, kind:'transfer', amount:10000, place:'MB Fund Trf/0123XXXXX78', status:'pending', from:'HNB',
+      text:'LKR 10,000.00 debited to Ac No:0123XXXXX56 Reason:MB Fund Trf/0123XXXXX78 Bal:LKR 51,333.89' },
+    { id:'demo4', date:k0, kind:'credit', amount:150000, place:'Salary', status:'pending', from:'HNB',
+      text:'LKR 150,000.00 credited to Ac No:0123XXXXX56 Reason:Salary Bal:LKR 201,333.89' },
+    { id:'demo3', date:k0, kind:'skip', why:'card bill payment', amount:38841.21, status:'skipped', from:'HNB',
+      text:'Thank you for your payment of LKR 38,841.21 made to Card No. 4000 XXXX XXXX 1234.' },
+    { id:'demo2', date:k0, kind:'spend', how:'internet', amount:410, place:'UBER', status:'logged', as:'daily', from:'HNB',
+      text:'HNB SMS ALERT:INTERNET, Account:0123***3456,Location:UBER, LK,Amount(Approx.):410.00 LKR' },
+    { id:'demo1', date:k1, kind:'atm', amount:5000, fee:30, place:'Moratuwa', status:'logged', as:'daily', from:'HNB',
+      text:'HNB ATM Withdrawal e-Receipt\nAmt(Approx.):  5000.00 LKR\nTxn Fee: 30.00LKR\nLocation: Moratuwa, LKA' },
+  ];
   save();
 }
 
@@ -2988,6 +3072,7 @@ function renderIncome(){
     const date = dateIn.value >= lo && dateIn.value <= hi ? dateIn.value : defDate;
     const item = { date, amt, note: noteIn.value.trim().slice(0,40) };
     const fm = finMonth(id);
+    if (editIndex !== null && fm.income[editIndex] && fm.income[editIndex].sms) item.sms = fm.income[editIndex].sms;   // still from that bank text
     if (editIndex !== null) fm.income[editIndex] = item;
     else fm.income.push(item);
     save(); renderIncome();
@@ -3023,6 +3108,7 @@ function renderIncome(){
 
 function openBank(tab){
   if (tab) bankTab = tab;
+  else if (smsPending().length) bankTab = 'sms';      // something to answer — go straight to it
   document.getElementById('infoKicker').textContent = 'Finances';
   document.getElementById('infoTitle').textContent  = 'Money';
   document.getElementById('infoMeta').textContent   = 'Kept apart from the daily score';
@@ -3032,14 +3118,15 @@ function openBank(tab){
 }
 
 const BANK_TABS = [
-  { id:'income', label:'Income & card' },
+  { id:'income', label:'Income & card', short:'Income' },
   { id:'stmt',   label:'Statement' },
-  { id:'fd',     label:'Fixed deposits' },
+  { id:'fd',     label:'Fixed deposits', short:'Deposits' },
+  { id:'sms',    label:'Texts' },
 ];
 
 function renderBank(){
   const body = document.getElementById('infoBody');
-  const monthly = bankTab !== 'fd';
+  const monthly = bankTab === 'income' || bankTab === 'stmt';
   let monthBar = '';
   if (monthly){
     const { lo, hi } = finRange();
@@ -3054,7 +3141,10 @@ function renderBank(){
   }
   body.innerHTML = `
     <div class="fin-tabs" role="tablist" aria-label="Finances">
-      ${BANK_TABS.map(t=>`<button type="button" role="tab" data-tab="${t.id}" class="${bankTab===t.id?'sel':''}" aria-selected="${bankTab===t.id}">${t.label}</button>`).join('')}
+      ${BANK_TABS.map(t=>{
+        const n = t.id === 'sms' ? smsPending().length : 0;
+        return `<button type="button" role="tab" data-tab="${t.id}" class="${bankTab===t.id?'sel':''}" aria-selected="${bankTab===t.id}">${t.short ? `<span class="l">${t.label}</span><span class="s">${t.short}</span>` : t.label}${n ? `<span class="tab-n" aria-label="${n} to answer">${n}</span>` : ''}</button>`;
+      }).join('')}
     </div>
     ${monthBar}
     <div id="bankPane"></div>`;
@@ -3070,7 +3160,67 @@ function renderBank(){
   }
   if (bankTab === 'income') renderIncome();
   else if (bankTab === 'stmt') renderStatement();
+  else if (bankTab === 'sms') renderTexts();
   else renderDeposits();
+}
+
+/* ---- Texts: bank SMS from the phone. What waits for an answer first, then what came in. ---- */
+const SMS_AS = { daily:'Daily spending', big:'Big purchase', income:'Income', none:'Not counted' };
+let smsOpen = null;                                   // the logged text whose answers are showing
+function renderTexts(){
+  const pane = document.getElementById('bankPane');
+  const all = smsAll(), wait = all.filter(x => x.status === 'pending'), seen = all.filter(x => x.status !== 'pending').slice(0, 40);
+  const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)}`;
+  const ask = x => x.kind === 'credit' ? 'Came in — income, or not (your own transfer, a refund, someone paying back)?'
+                 : x.kind === 'transfer' ? 'Left the account — spending, or a move to your own account?'
+                 : 'Couldn’t read this one for sure — what was it?';
+  const choices = x => x.kind === 'credit' ? ['income', 'none'] : x.kind === 'transfer' ? ['daily', 'big', 'none'] : ['daily', 'big', 'income', 'none'];
+  const buttons = (x, list) => `<div class="sms-ans">${list.map(a =>
+      `<button type="button" class="chip ${x.status === 'logged' && x.as === a ? 'on' : ''}" data-id="${x.id}" data-as="${a}">${a === 'none' && x.kind === 'transfer' ? 'My own account' : SMS_AS[a]}</button>`).join('')}</div>`;
+  const row = (x, extra = '') => `<div class="sms-top"><span class="d">${day(x.date)}</span><span class="n">${escHtml(smsTitle(x))}</span>
+      ${x.amount != null ? `<b class="${x.kind === 'credit' ? 'in' : ''}">${x.kind === 'credit' ? '+ ' : ''}${LKR(smsTotal(x))}</b>` : ''}${extra}</div>`;
+
+  const waiting = wait.map(x => `
+      <div class="sms-item wait">
+        ${row(x)}
+        <div class="sms-q">${ask(x)}</div>
+        ${x.kind === 'unknown' ? `<div class="sms-raw">${escHtml(x.text)}</div>` : ''}
+        ${buttons(x, choices(x))}
+      </div>`).join('');
+  const recent = seen.map(x => {
+    const tag = x.status === 'skipped' ? 'Not money' : SMS_AS[x.as] || '';
+    return `<div class="sms-item ${x.status === 'skipped' ? 'skip' : ''} ${smsOpen === x.id ? 'open' : ''}" data-row="${x.id}" title="Click to see the text${x.status === 'skipped' ? '' : ' or change what it counts as'}">
+        ${row(x, `<em class="sms-as ${x.as || 'skip'}">${tag}</em>`)}
+        ${smsOpen === x.id ? `<div class="sms-raw">${escHtml(x.text)}</div>${buttons(x, ['daily', 'big', 'income', 'none'])}` : ''}
+      </div>`;
+  }).join('');
+
+  pane.innerHTML = `
+    ${wait.length ? `<div class="ibox"><h4>To answer · ${wait.length}</h4><div class="sms-list">${waiting}</div>
+      <div class="isub">Instinct asks about these too, whenever you chat.</div></div>` : ''}
+    <div class="ibox">
+      <h4>Bank texts</h4>
+      ${seen.length ? `<div class="sms-list">${recent}</div>`
+        : `<div class="isub">${wait.length ? 'Nothing else yet.' : 'Nothing yet. Bank texts forwarded from your phone land here: purchases and ATM withdrawals go straight into the day’s spending, and anything unclear waits for you.'}</div>`}
+    </div>`;
+
+  pane.querySelectorAll('[data-as]').forEach(b => b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    smsAnswer(b.dataset.id, b.dataset.as);
+    smsOpen = null; renderBank(); renderSmsBadge(); renderCalendar(); renderTitle(); renderRank();
+  }));
+  pane.querySelectorAll('[data-row]').forEach(r => r.addEventListener('click', () => {
+    smsOpen = smsOpen === r.dataset.row ? null : r.dataset.row; renderTexts();
+  }));
+}
+
+/** The count of texts waiting, on the 🏦 button (and the phone's Money row). */
+function renderSmsBadge(){
+  const n = smsPending().length, btn = document.getElementById('btnBank');
+  let b = btn.querySelector('.coin-n');
+  if (!n){ if (b) b.remove(); }
+  else { if (!b){ b = document.createElement('span'); b.className = 'coin-n'; btn.appendChild(b); } b.textContent = n; }
+  btn.setAttribute('aria-label', 'Finances: fixed deposits and monthly statement' + (n ? ` — ${n} bank text${n === 1 ? '' : 's'} to answer` : ''));
 }
 
 function renderDeposits(){
@@ -5479,6 +5629,7 @@ ENDPOINTS
 6. Deadlines: GET /api/deadlines | POST /api/deadline {"title":"...","due":"YYYY-MM-DD or friday or 20 Oct","note":"..."} | PATCH /api/deadline {"match":"words","status":"done" or "cancelled" or "open"} | DELETE /api/deadline?match=words (only for one added by mistake; done or cancelled keeps it).
 7. Mind maps: GET /api/mindmaps | GET /api/mindmap?match=words | POST /api/mindmap {"title":"...","branches":[{"text":"Writing","children":["Abstract","Results"]},"Submission"],"deadline":"words from a deadline (optional)"} | PATCH /api/mindmap {"match":"...","add":{"under":"box","items":["..."]},"tick":["box"],"untick":["box"],"rename":{"box":"old","to":"new"},"remove":["box"]} | DELETE /api/mindmap?match=words
 8. GET /api/log : what you changed recently | POST /api/undo : take your last change back. When I say "undo", "that's wrong" or "you misheard", call /api/undo.
+9. Bank texts: my phone forwards my bank's SMS to the app. Card purchases, online payments and ATM withdrawals are added to that day's spending by themselves. Texts it can't place wait for me: GET /api/summary lists them under "money_texts_pending", each with an "id" and a "question". Whenever there are any, ask me about them in one short line each at the end of your reply. When I answer, call POST /api/money-text {"id":"...","as":"daily"} where "as" is "daily" (spending), "big" (a big purchase), "income" or "none" (not counted, e.g. a move between my own accounts). The same call changes a text that was already counted ("that Uber wasn't mine" → {"match":"uber","as":"none"}). GET /api/money-texts?status=all lists recent ones. Before logging money I mention with spent_add or big_purchase, check GET /api/money-texts?status=logged: if a bank text already counted it (same day, same amount), don't add it again. If you can't send POST, put it in the Notion inbox with Action "money text" and the same JSON as Body.
 
 HOW TO REPLY
 - From a voice note, catch every item and send them together in one /api/day call.
@@ -5773,7 +5924,7 @@ function moneyEl(t, e, k, delay){
     const note = bigNote.value.trim().slice(0,40);
     e.big = e.big || [];
     const added = editIndex === null;
-    if (!added) e.big[editIndex] = { amt, note };
+    if (!added) e.big[editIndex] = { amt, note, ...(e.big[editIndex] && e.big[editIndex].sms ? { sms: e.big[editIndex].sms } : {}) };
     else e.big.push({ amt, note });
     save(); paintBig(); paint(); closeBigRow();
     if (added) bigList.scrollTop = bigList.scrollHeight;   // the new one sits past the two visible rows
@@ -6920,7 +7071,7 @@ function renderPMore(){
     <button class="pm-me" type="button" data-pm="settings"><span class="me-av big">${av ? escHtml(av) : PERSON}</span>
       <span class="t"><b>${escHtml(name || 'Set your name')}</b><span>${DEMO ? 'Demo' : `Day ${Math.max(1, dayNumber(today()))}`}</span></span></button>
     <div class="pm-list">
-      ${row('bank', '🏦', 'Money', 'Income, statement and fixed deposits')}
+      ${row('bank', '🏦', 'Money', smsPending().length ? `${smsPending().length} bank text${smsPending().length === 1 ? '' : 's'} to answer` : 'Income, statement and fixed deposits')}
       ${row('journal', '📖', 'Journal', 'A few lines about each day')}
       ${row('analytics', '📊', 'Analytics', 'Scores, streaks and charts')}
       ${row('rank', '⚔️', 'Rank & level', 'Where you stand, and what moves it')}
@@ -6948,6 +7099,7 @@ applyPrefs();
 renderCalendar();
 renderDeadlines();
 renderNotes();
+renderSmsBadge();
 fcTick(false); fcSchedule();
 movePill();
 if (recoveredNotice) setTimeout(()=> toast(recoveredNotice), 400);

@@ -5,7 +5,7 @@
    change as a row in a Notion database ("Monthly Plan inbox"):
      Request (title)   what was asked, in words — "water +500, gym done"
      Action  (select)  day · note · edit note · delete note · deadline · edit deadline · delete deadline
-                       · mind map · edit mind map · delete mind map · undo
+                       · mind map · edit mind map · delete mind map · money text · undo
      Body    (text)    the JSON the matching API endpoint takes
      Status  (select)  empty or New → Working → Done / Failed   (set by the bridge)
      Result  (text)    what happened, for Instinct to read back
@@ -23,6 +23,7 @@ const ACTIONS = {
   'note': ['POST', '/api/note'], 'edit note': ['PATCH', '/api/note'], 'delete note': ['DELETE', '/api/note'],
   'deadline': ['POST', '/api/deadline'], 'edit deadline': ['PATCH', '/api/deadline'], 'delete deadline': ['DELETE', '/api/deadline'],
   'mind map': ['POST', '/api/mindmap'], 'edit mind map': ['PATCH', '/api/mindmap'], 'delete mind map': ['DELETE', '/api/mindmap'],
+  'money text': ['POST', '/api/money-text'],                       // answer a bank text: {id|match, as}
   'undo': ['POST', '/api/undo'],
 };
 export const INBOX_ACTIONS = Object.keys(ACTIONS);
@@ -60,6 +61,7 @@ function said(action, r){
   if (r.mind_map) return `✓ Mind map: ${r.mind_map.title}\n${r.mind_map.outline}`.slice(0, 1500);
   if (r.deleted) return `✓ Deleted: ${r.deleted}`;
   if (r.undid) return `✓ Undid: ${r.undid}`;
+  if (r.text) return `✓ ${r.changed}`;
   return '✓ Done';
 }
 

@@ -21,3 +21,8 @@ desktop.ini
 
 # Local-only Claude Code settings
 .claude/settings.local.json
+
+# Loom kit (licensed to one person; must never be published) and its access key
+loom-kit-*/
+# Friend's write-up of their own app (ZIC Live), not part of this project
+HOW_INSTINCT_WAS_CONNECTED.md

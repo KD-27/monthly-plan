@@ -1,0 +1,169 @@
+/* ============================================================
+   MONEY TEXTS — bank SMS from the phone, turned into the log's money
+
+   The phone's SMS Forwarder app sends each bank text to POST /api/sms, with
+   its own key (SMS_KEY), apart from Instinct's. The text is read here:
+
+     card / debit-card purchase, online payment, ATM withdrawal (+ its fee),
+     any other debit                 → added to that day's spending at once
+     money coming in                 → pending: income, or not?
+     a debit that looks like a transfer → pending: spending, or a move
+                                        between my own accounts?
+     a text with an amount it can't read → pending: what was it?
+     card bill payment, balance alerts → kept for the record, no money
+     one-time codes                  → dropped, never stored
+
+   Every text is kept under the reserved key `_sms` (newest first), with long
+   numbers cut to their last 4 digits. A pending one is answered — in the app's
+   🏦 drawer, or by Instinct through POST /api/money-text — as daily spending,
+   a big purchase, income or nothing; a logged one can be changed the same way
+   (its old effect is taken back first). Card swipes count as spending as they
+   happen, so the card bill's payment is never counted again.
+   ============================================================ */
+export const SMS_KEY = '_sms';
+const KEEP = 300;                           // texts kept besides the pending ones
+const AS = ['daily', 'big', 'income', 'none'];
+
+/* ---- reading one text ---- */
+const amountOf = s => s == null ? null : Math.round(Number(String(s).replace(/,/g, '')) * 100) / 100;
+const pad = n => String(n).padStart(2, '0');
+/** dd.mm.yy | dd/mm/yy | dd-mm-yy (or yyyy) → 'YYYY-MM-DD', or null */
+function textDate(t){
+  const m = t.match(/\b(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})\b/);
+  if (!m) return null;
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), mo = Number(m[2]), d = Number(m[1]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return `${y}-${pad(mo)}-${pad(d)}`;
+}
+const field = (t, re) => { const m = t.match(re); return m ? m[1].replace(/[-\s]+$/g, '').replace(/\s{2,}/g, ' ').trim() : null; };
+const tidyPlace = p => p ? p.replace(/,\s*(LK|LKA)\b.*$/i, '').replace(/-{2,}.*$/, '').trim() || null : null;
+
+/** Long digit runs (card and account numbers) cut down to their last 4. */
+export const maskNumbers = t => String(t).replace(/\d[\d ]{6,}\d/g, run => {
+  const digits = run.replace(/ /g, '');
+  return digits.length >= 8 ? '••' + digits.slice(-4) : run;
+});
+
+const isOneTimeCode = t => /\b(OTP|one[- ]time (pass(word|code)?|code)|verification code|passcode)\b[^.]{0,40}?\b\d{4,8}\b/i.test(t)
+  || /\b\d{4,8}\b[^.]{0,30}\b(is your|as your)\b[^.]{0,30}\b(OTP|code|password)/i.test(t);
+
+/** What a bank text says. kind: spend | atm | credit | transfer | unknown | skip (with why) | code */
+export function readText(raw){
+  const t = String(raw || '').replace(/\r/g, '').trim();
+  if (!t) return { kind: 'skip', why: 'empty' };
+
+  // HNB — balance above / below the limit you set: nothing moved
+  if (/preferred (upper|lower) limit/i.test(t)) return { kind: 'skip', why: 'balance alert', date: textDate(t) };
+
+  // HNB — card bill paid (from the account, and the card's own thank-you): the swipes were counted already
+  if (/thank you for your payment/i.test(t) && /card/i.test(t))
+    return { kind: 'skip', why: 'card bill payment', amount: amountOf(field(t, /LKR\s*([\d,]+(?:\.\d+)?)/i)), date: textDate(t) };
+
+  // HNB — ATM e-receipt
+  if (/ATM\s+Withdrawal/i.test(t)){
+    const amount = amountOf(field(t, /Amt[^:]*:\s*([\d,]+(?:\.\d+)?)/i));
+    const fee = amountOf(field(t, /(?:Txn\s*)?Fee\s*:\s*([\d,]+(?:\.\d+)?)/i)) || 0;
+    if (amount) return { kind: 'atm', amount, fee, place: tidyPlace(field(t, /Location\s*:\s*([^\n]+)/i)), date: textDate(field(t, /Date\s*:\s*([\d./-]+)/i) || t) };
+  }
+
+  // HNB — "SMS ALERT: PURCHASE / INTERNET / …, Debit account:…, Location:…, Amount(Approx.):…"
+  const alert = t.match(/SMS\s*ALERT\s*:\s*([A-Z][A-Z /&-]*?)\s*,/i);
+  if (alert){
+    const type = alert[1].trim().toUpperCase();
+    const amount = amountOf(field(t, /Amount[^:]*:\s*([\d,]+(?:\.\d+)?)/i));
+    const place = tidyPlace(field(t, /Location\s*:\s*([^,]+(?:,\s*[A-Z]{2,3})?)/i));
+    const date = textDate(field(t, /Date\s*:\s*([\d./-]+)/i) || t);
+    const into = /credit\s*(account|a\/c)/i.test(t) || /REVERSAL|REFUND|CREDIT|DEPOSIT/.test(type);
+    if (amount) return { kind: into ? 'credit' : 'spend', amount, place, date, how: type.toLowerCase() };
+  }
+
+  // HNB — "LKR 1,234.00 debited to Ac No:… on dd/mm/yy … Reason:…"
+  const debit = t.match(/LKR\s*([\d,]+(?:\.\d+)?)\s*debited/i);
+  if (debit){
+    const reason = field(t, /Reason\s*:\s*(.+?)(?:\s+Bal\s*:|\s+Protect\b|$)/i) || '';
+    const base = { amount: amountOf(debit[1]), date: textDate(t), place: reason ? maskNumbers(reason).slice(0, 60) : null };
+    if (/credit\s*card\s*p(a?y)?mt|card\s*payment|crd\s*pmt/i.test(reason)) return { kind: 'skip', why: 'card bill payment', ...base };
+    if (/\b(trf|transfer|fund|ceft|slips|own\s*a\/?c)\b/i.test(reason)) return { kind: 'transfer', ...base };
+    return { kind: 'spend', ...base };
+  }
+  // money in: "LKR … credited to Ac No …"
+  const credit = t.match(/LKR\s*([\d,]+(?:\.\d+)?)\s*credited/i) || t.match(/credited[^.]*?LKR\s*([\d,]+(?:\.\d+)?)/i);
+  if (credit) return { kind: 'credit', amount: amountOf(credit[1]), date: textDate(t), place: maskNumbers(field(t, /Reason\s*:\s*(.+?)(?:\s+Bal\s*:|$)/i) || '').slice(0, 60) || null };
+
+  if (isOneTimeCode(t)) return { kind: 'code' };
+
+  // anything else with an amount: keep it and ask
+  const any = t.match(/(?:LKR|Rs\.?)\s*([\d,]+(?:\.\d+)?)/i) || t.match(/([\d,]+\.\d{2})\s*(?:LKR|Rs)/i);
+  if (any) return { kind: 'unknown', amount: amountOf(any[1]), date: textDate(t) };
+  return { kind: 'skip', why: 'no amount in it', date: textDate(t) };
+}
+
+/** What the forwarder sent → { from, text, at (ms) }. Takes its JSON, a form, or plain text —
+    and JSON whose "text" wasn't escaped (a receipt's line breaks), by reading the field out. */
+export function readForwarded(raw, contentType = ''){
+  const s = String(raw || '');
+  const pickText = o => o && (o.text ?? o.message ?? o.body ?? o.msg ?? o.content ?? o.sms);
+  const pickFrom = o => o && (o.from ?? o.sender ?? o.phone ?? o.number ?? o.address ?? '');
+  const pickAt = o => o && Number(o.receivedStamp ?? o.sentStamp ?? o.timestamp ?? o.time ?? 0) || 0;
+  if (/form-urlencoded/i.test(contentType)){
+    const p = Object.fromEntries(new URLSearchParams(s));
+    return { from: String(pickFrom(p) || ''), text: String(pickText(p) || ''), at: pickAt(p) };
+  }
+  try {
+    const o = JSON.parse(s);
+    if (o && typeof o === 'object' && pickText(o) != null) return { from: String(pickFrom(o) || ''), text: String(pickText(o)), at: pickAt(o) };
+  } catch {}
+  const m = s.match(/"(?:text|message|body)"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"(?:sentStamp|receivedStamp|sim|from|timestamp)"|\}\s*$)/);
+  if (m) return { from: (s.match(/"from"\s*:\s*"([^"]*)"/) || [])[1] || '', text: m[1].replace(/\\n/g, '\n').replace(/\\"/g, '"'), at: Number((s.match(/"receivedStamp"\s*:\s*(\d+)/) || [])[1]) || 0 };
+  return { from: '', text: s, at: 0 };
+}
+
+/* ---- the record and its effect on the log ---- */
+const KIND_WORDS = { spend: 'Spent', atm: 'ATM withdrawal', credit: 'Money in', transfer: 'Money out', unknown: 'Bank text', skip: 'No money' };
+export const totalOf = x => Math.round(((x.amount || 0) + (x.fee || 0)) * 100) / 100;
+export function textTitle(x){
+  const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : null;
+  if (x.kind === 'skip') return x.why ? x.why[0].toUpperCase() + x.why.slice(1) : 'No money moved';
+  if (x.kind === 'atm') return 'ATM withdrawal' + (x.place ? ' · ' + x.place : '');
+  return (how ? how + ' · ' : KIND_WORDS[x.kind] + (x.place ? ' · ' : '')) + (x.place || '');
+}
+/** For Instinct: what to ask about a pending text, in words. */
+export function question(x){
+  const lkr = 'LKR ' + Number(totalOf(x)).toLocaleString('en-US');
+  if (x.kind === 'credit') return `${lkr} came into the account on ${x.date}${x.place ? ` (${x.place})` : ''}. Is it income, or not (a transfer from your own account, a refund, a friend paying back)?`;
+  if (x.kind === 'transfer') return `${lkr} left the account on ${x.date}${x.place ? ` (${x.place})` : ''}. Was it spending, or a move to your own account?`;
+  return `A bank text on ${x.date} I couldn't read for sure (${lkr}): "${x.text.slice(0, 140)}". Was it daily spending, a big purchase, income, or nothing?`;
+}
+export function textView(x){
+  return { id: x.id, date: x.date, what: textTitle(x), amount: x.amount ?? null, ...(x.fee ? { fee: x.fee } : {}), total: totalOf(x),
+           kind: x.kind, status: x.status, ...(x.as ? { counted_as: x.as } : {}),
+           ...(x.status === 'pending' ? { question: question(x) } : {}), text: x.text };
+}
+
+/** The changes to make for `x` counted as `as`, or taken back (`sign` −1). Returns [{key, fn, what}]. */
+export function effects(x, as, sign, monthOf){
+  const amt = totalOf(x), k = x.date, note = (textTitle(x) || 'Bank').slice(0, 40);
+  if (as === 'daily') return [{ key: k, what: `money text ${sign > 0 ? '+' : '−'}${amt} spending ${k}`, fn: e => {
+    e = e || { checks: {}, water: 0, sleep: null, money: 0, big: [], gym: false };
+    e.money = Math.max(0, Math.round((e.money || 0) + sign * amt)); return e; } }];
+  if (as === 'big') return [{ key: k, what: `money text ${sign > 0 ? '+' : '−'}big purchase ${k}`, fn: e => {
+    e = e || { checks: {}, water: 0, sleep: null, money: 0, big: [], gym: false };
+    e.big = [...(e.big || [])];
+    if (sign > 0) e.big.push({ amt: Math.round(amt), note, sms: x.id });
+    else { const i = e.big.findIndex(b => b.sms === x.id); if (i >= 0) e.big.splice(i, 1); }
+    return e; } }];
+  if (as === 'income') return [{ key: '_finance', what: `money text ${sign > 0 ? '+' : '−'}income ${k}`, fn: f => {
+    f = f || {}; const id = monthOf(k); const m = f[id] = { income: [], card: 0, ...(f[id] || {}) };
+    m.income = [...(m.income || [])];
+    if (sign > 0) m.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
+    else m.income = m.income.filter(i => i.sms !== x.id);
+    return f; } }];
+  return [];
+}
+
+/** Newest first; every pending one stays, the rest are trimmed to KEEP. */
+export function trimList(list){
+  let kept = 0;
+  return list.filter(x => x.status === 'pending' || kept++ < KEEP);
+}
+export const ANSWERS = AS;

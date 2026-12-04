@@ -38,6 +38,9 @@ try { var t = localStorage.getItem('monthlyPlan.theme');
   --mid-soft:  #F5EBD8;
   --bad:       #C07A69;
   --spend-rgb: 196,74,56;   /* calendar: a day's spending as a red wash, see renderCalendar */
+  /* spending categories, in SPEND_CATS order — the validated categorical set (dataviz reference palette);
+     four sit under 3:1 on the light surface, so every one is always named beside its amount */
+  --cat-1:#257de0; --cat-2:#f47230; --cat-3:#00b894; --cat-4:#f2a600; --cat-5:#ee7fac; --cat-6:#008a17; --cat-7:#6a4ce2; --cat-8:#ec4647;
   --bad-soft:  #F4E3DD;
 
   --water:     #7FA3B5;
@@ -236,9 +239,24 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .fd-card .bi-del{ position:absolute; top:9px; right:9px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center;
   color:var(--ink-3); font-size:10px; transition:background .2s, color .2s; }
 .fd-card .bi-del:hover{ background:var(--bad-soft); color:var(--bad-ink); }
+/* credit card: same card, its own figures */
+.cc-card .fd-bank b{ color:var(--ink-2); font-weight:700; letter-spacing:.04em; }
+.cc-card .cc-lab{ font-size:10.5px; color:var(--ink-3); margin-bottom:-4px; }
+.cc-card .fd-bar i{ background:var(--mid); }
+.cc-card .cc-plans{ display:flex; flex-direction:column; gap:3px; padding-top:6px; border-top:1px solid var(--line); }
+.cc-card .cc-plan{ display:flex; align-items:center; gap:6px; font-size:11px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+.cc-card .cc-plan span{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cc-card .cc-plan b{ color:var(--ink-2); font-weight:650; }
+.cc-card .cc-plan .pl-del{ flex:none; width:16px; height:16px; border-radius:50%; display:grid; place-items:center; font-size:9px; color:var(--ink-3); }
+.cc-card .cc-plan .pl-del:hover{ background:var(--bad-soft); color:var(--bad-ink); }
+.cc-card .cc-asof{ font-size:10.5px; color:var(--ink-3); }
+.cc-cards{ grid-template-columns:1fr; }
+.cc-plan-row{ display:grid; grid-template-columns:2fr 1.2fr .8fr .8fr auto; gap:6px; align-items:end; margin-top:8px; }
+.cc-plan-row label{ display:flex; flex-direction:column; gap:2px; font-size:10.5px; color:var(--ink-3); min-width:0; }
+.cc-plan-row input{ width:100%; min-width:0; padding:5px 7px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font-size:12.5px; }
 .fd-more{ display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:6px; margin-top:6px; }
 .fd-more label{ display:flex; flex-direction:column; gap:2px; font-size:10.5px; color:var(--ink-3); }
-.fd-more input[type=number], .fd-more input[type=date]{ width:100%; min-width:0; padding:5px 7px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font-size:12.5px; font-variant-numeric:tabular-nums; }
+.fd-more input[type=number], .fd-more input[type=date], .fd-more input[type=text]{ width:100%; min-width:0; padding:5px 7px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font-size:12.5px; font-variant-numeric:tabular-nums; }
 .fd-more label.chk{ flex-direction:row; align-items:center; gap:6px; font-size:12px; color:var(--ink-2); }
 .isub{ margin-top:7px; font-size:11.5px; color:var(--ink-3); }
 .isub b{ color:var(--ink-2); font-weight:650; font-variant-numeric:tabular-nums; }
@@ -263,6 +281,28 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .sms-top b.in{ color:var(--good-ink); }
 .sms-as{ flex:none; font-style:normal; font-size:10.5px; font-weight:650; color:var(--ink-3); width:84px; text-align:right; }
 .sms-as.daily, .sms-as.cardpay{ color:var(--ink-2); } .sms-as.income{ color:var(--good-ink); }
+/* where the month's spending went */
+.cat-total{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:9px; }
+.cat-total span{ font-size:12.5px; color:var(--ink-2); }
+.cat-total b{ font-size:20px; font-weight:700; letter-spacing:-.02em; color:var(--ink); font-variant-numeric:tabular-nums; }
+.cat-bar{ display:flex; gap:2px; height:10px; border-radius:99px; overflow:hidden; margin-bottom:10px; }
+.cat-bar i{ display:block; height:100%; min-width:3px; }
+.cat-rows{ display:flex; flex-direction:column; gap:1px; }
+.cat-row{ display:flex; align-items:center; gap:9px; padding:5px 2px; font-size:12.5px; border-bottom:1px solid var(--line); }
+.cat-row:last-child{ border-bottom:0; }
+.cat-row .cat-sw{ flex:none; width:10px; height:10px; border-radius:3px; }
+.cat-row .nm{ flex:1; min-width:0; color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cat-row .nm em{ font-style:normal; color:var(--ink-3); font-size:11px; margin-left:4px; }
+.cat-row b{ flex:none; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
+.cat-row .pc{ flex:none; width:34px; text-align:right; color:var(--ink-3); font-size:11px; font-variant-numeric:tabular-nums; }
+.sw-none{ background:var(--ink-3); } .sw-hand{ background:var(--line-2); }
+.sms-cats{ display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; }
+.sms-cats .chip{ padding:4px 10px; font-size:11.5px; display:inline-flex; align-items:center; gap:5px; }
+.sms-cats .chip i{ width:8px; height:8px; border-radius:2px; flex:none; }
+.sms-note{ margin-top:7px; width:100%; padding:5px 8px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font-size:12.5px; }
+@media (max-width:480px){ .sms-cat + .sms-as{ display:none; } }   /* a tagged expense: the category says enough */
+.sms-cat{ flex:none; display:inline-flex; align-items:center; gap:4px; font-size:10.5px; color:var(--ink-3); }
+.sms-cat i{ width:7px; height:7px; border-radius:2px; }
 .sms-q{ margin-top:6px; color:var(--ink-2); line-height:1.4; }
 .sms-raw{ margin-top:6px; padding:6px 8px; border-radius:6px; background:var(--surface-2); color:var(--ink-3); font-size:11.5px; line-height:1.4; white-space:pre-wrap; word-break:break-word; }
 .sms-ans{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
@@ -1352,6 +1392,7 @@ body.cal-view .app{ width:max-content; max-width:100%; }
   --bg:#1C1915; --bg-warm:#221E19; --surface:#28231D; --surface-2:#2F2922;
   --line:#3B342B; --line-2:#4A4136; --ink:#ECE3D4; --ink-2:#BCAF9C; --ink-3:#8C806E;
   --good:#8DB07B; --good-soft:#26301F; --mid:#D2AE69; --mid-soft:#352C1E; --bad:#D08A79; --bad-soft:#3A2722; --spend-rgb:214,92,72;
+  --cat-1:#338ced; --cat-2:#e76624; --cat-3:#00a888; --cat-4:#d28e05; --cat-5:#e24d8b; --cat-6:#0aac23; --cat-7:#9887ef; --cat-8:#eb6263;
   --water:#8AB0C2; --water-soft:#1F2C34;
   --good-ink:#A4C793; --mid-ink:#DDBB78; --bad-ink:#E3A08F; --gold:#D9B261;
   --good-line:#3B4A32; --mid-line:#4A3E28; --bad-line:#55362E;
@@ -2008,6 +2049,20 @@ function finMonth(id){
    tax is the % of the interest the bank withholds (advance income tax, 10% in Sri Lanka).
    asOf ('YYYY-MM-DD') is the date of that balance (by default the day it was entered): one with a rate but no maturity (a money
    market account) keeps growing, so it shows an estimate from then at that yearly rate. */
+/* Credit cards: one standing list, as the bank's app shows them — kept apart from the deposits
+   and from the month's Credit card line (that is what's paid; this is the card's own state).
+   { name, last4, limit, available, outstanding, due ('YYYY-MM-DD'), minPay, asOf ('YYYY-MM-DD'),
+     plans: [{ note, monthly, paid, of }] } — an instalment plan's 'paid' is as of asOf; a month
+   on, one more is taken as paid (estimated until the card is updated). */
+const CC_KEY = '_cards';
+const ccPeek  = () => Array.isArray(DB[CC_KEY]) ? DB[CC_KEY] : [];
+const ccWrite = () => Array.isArray(DB[CC_KEY]) ? DB[CC_KEY] : (DB[CC_KEY] = []);
+const ccPaidNow = (pl, asOf, tk) => {
+  if (!asOf || tk <= asOf) return pl.paid;
+  const [ay, am, ad] = asOf.split('-').map(Number), [ty, tm, td] = tk.split('-').map(Number);
+  const months = (ty - ay) * 12 + (tm - am) - (td < ad ? 1 : 0);
+  return Math.min(pl.of, pl.paid + Math.max(0, months));
+};
 const fdNow = (x, tk) => x.rate && !x.matures && x.asOf && tk > x.asOf
   ? x.amt * (1 + x.rate / 100 * (1 - (x.tax || 0) / 100) * (Date.parse(tk) - Date.parse(x.asOf)) / 864e5 / 365) : x.amt;
 const FD_KEY = '_deposits';
@@ -2029,6 +2084,7 @@ const smsAll = () => Array.isArray(DB[SMS_KEY]) ? DB[SMS_KEY] : [];
 const smsPending = () => smsAll().filter(x => x.status === 'pending');
 const smsTotal = x => Math.round(((x.amount || 0) + (x.fee || 0)) * 100) / 100;
 function smsTitle(x){
+  if (x.note) return x.note;
   if (x.kind === 'skip') return x.why ? x.why[0].toUpperCase() + x.why.slice(1) : 'No money moved';
   if (x.kind === 'atm') return 'ATM withdrawal' + (x.place ? ' · ' + x.place : '');
   if (x.kind === 'reversal') return 'Refund' + (x.place ? ' · ' + x.place : '');
@@ -2066,6 +2122,70 @@ function smsAnswer(id, as, lkr){
   smsEffect(x, as, 1);
   x.status = 'logged'; x.as = as;
   save();
+}
+
+/* Spending categories. A bank text counted as an expense gets one by the shop's name when it's
+   plain (Uber → Transport, a restaurant → Food); anything unclear stays untagged for me to pick.
+   What I pick is kept on the text (x.cat), with my own description (x.note) if I give one.
+   Display order is fixed — it is the colour order (--cat-1…8) — and never follows the amounts. */
+const SPEND_CATS = [
+  { id:'food',      label:'Food' },
+  { id:'transport', label:'Transport' },
+  { id:'groceries', label:'Groceries' },
+  { id:'bills',     label:'Bills & reloads' },
+  { id:'subs',      label:'Subscriptions' },
+  { id:'shopping',  label:'Shopping' },
+  { id:'gifts',     label:'Gifts' },
+  { id:'other',     label:'Other' },
+];
+const CAT_COLOR = Object.fromEntries(SPEND_CATS.map((c, i) => [c.id, `var(--cat-${i + 1})`]));
+const CAT_LABEL = Object.fromEntries(SPEND_CATS.map(c => [c.id, c.label]));
+// checked in this order (Uber Eats is food, Keells Food City is groceries); only sure matches
+const CAT_RULES = [
+  ['food',      /\buber\s*eats\b|pickme\s*food/i],
+  ['transport', /\buber\b|pickme|kangaroo cabs|\btaxi\b|ceypetco|lanka ioc|filling station|fuel|petrol|parking|expressway|railway/i],
+  ['subs',      /netflix|spotify|youtube|google|apple\.com|icloud|cloudflare|openai|chatgpt|anthropic|claude\.ai|microsoft|github|adobe|canva|notion/i],
+  ['bills',     /dialog|mobitel|hutch|airtel|\bslt\b|\bceb\b|electricity|water board|nwsdb|solo bill pmt|bill pmt/i],
+  ['groceries', /keells|cargills|food\s*city|arpico|glomark|\bspar\b|laughs|supermarket|sathosa/i],
+  ['gifts',     /flower|florist|bouquet|\bgift/i],
+  ['shopping',  /daraz|amazon|aliexpress|temu|\bodel\b|cool planet|fashion|clothing|no\s*limit|abans|singer|softlogic/i],
+  ['food',      /restaurant|\bcaf[eé]\b|coffee|bakery|bakers|bake\s*(mart|house|shop)|biri?yani|\bp\s*&\s*s\b|milk\s*bar|kfc|pizza|burger|mcdonald|subway|kottu|food\s*court|bistro|juice|tea\s*shop|pastry|\bcake|domino|perera & sons|barista|\bjava\b|eatery|hotel/i],
+];
+const smsAutoCat = x => { const t = `${x.place || ''} ${x.kind === 'unknown' ? '' : ''}`; for (const [c, re] of CAT_RULES) if (re.test(t)) return c; return null; };
+const smsCat = x => x.cat || smsAutoCat(x);
+/** Counted as spending (refunds taken off): what the month's categories add up. */
+const smsSpends = x => x.status === 'logged' && x.as === 'daily' && !x.reversed;
+const smsSpent = x => smsTotal(x) * (x.kind === 'reversal' ? -1 : 1);
+function smsTag(id, cat){
+  const x = smsAll().find(t => t.id === id); if (!x) return;
+  if (cat) x.cat = cat; else delete x.cat;
+  save();
+}
+function smsDescribe(id, text){
+  const x = smsAll().find(t => t.id === id); if (!x) return;
+  const t = String(text || '').trim().slice(0, 60);
+  if (t) x.note = t; else delete x.note;
+  save();
+}
+/** The month 'YYYY-MM' by category: [{id, label, v, color, n}] largest first, plus untagged and typed-in. */
+function spendByCat(id){
+  const by = {}, untagged = { v: 0, n: 0 };
+  let fromTexts = 0;
+  for (const x of smsAll()){
+    if (!smsSpends(x) || !x.date || x.date.slice(0, 7) !== id) continue;
+    const v = smsSpent(x), c = smsCat(x);
+    fromTexts += v;
+    if (c){ by[c] = by[c] || { v: 0, n: 0 }; by[c].v += v; by[c].n++; }
+    else { untagged.v += v; untagged.n++; }
+  }
+  let month = 0;
+  for (const k of Object.keys(DB)) if (isDayKey(k) && k.slice(0, 7) === id) month += DB[k].money || 0;
+  const rows = SPEND_CATS.filter(c => by[c.id] && by[c.id].v > 0).map(c => ({ id: c.id, label: c.label, v: by[c.id].v, n: by[c.id].n, color: CAT_COLOR[c.id] }));
+  if (untagged.v > 0) rows.push({ id: 'none', label: 'Not tagged yet', v: untagged.v, n: untagged.n, cls: 'sw-none' });
+  const hand = Math.round(month - fromTexts);
+  if (hand > 0) rows.push({ id: 'hand', label: 'Typed in by hand', v: hand, n: 0, cls: 'sw-hand' });
+  const total = rows.reduce((a, r) => a + r.v, 0);
+  return { rows, total, bar: rows.slice(), ranked: rows.slice().sort((a, b) => b.v - a.v) };
 }
 
 /* Weight: one weigh-in a week — Monday morning, before food, on the same
@@ -2494,6 +2614,8 @@ function seedDemo(){
   TASKS.filter(t => !t.type && (t.group === 'Morning' || t.group === 'Afternoon')).slice(0, 5)
     .forEach(t => t0.checks[t.id] = true);
   t0.water = 1400; t0.money = 640;
+  DB[CC_KEY] = [{ name:'Sample Visa', last4:'1234', limit:200000, available:150000, outstanding:12500.5, minPay:1250, due:key(addDays(today(), 20)),
+    asOf:key(today()), plans:[{ note:'Phone', monthly:2500, paid:3, of:6 }] }];
   // two made-up fixed deposits, one with the bank app's details
   DB[FD_KEY] = [
     { bank:'Sample Bank', amt:250000, rate:10.25, months:6, matures:key(addDays(today(), 150)), atMaturity:262700, lien:200000, renews:true },
@@ -2516,6 +2638,12 @@ function seedDemo(){
       text:'LKR 100.00 debited to Ac No:0123XXXXX56 Reason:SOLO Wallet Top-up/00000001 Bal:LKR 41,233.89' },
     { id:'demo2', date:k0, kind:'spend', how:'internet', amount:410, place:'UBER', status:'logged', as:'daily', from:'HNB',
       text:'HNB SMS ALERT:INTERNET, Account:0123***3456,Location:UBER, LK,Amount(Approx.):410.00 LKR' },
+    { id:'demo9', date:k1, kind:'spend', how:'purchase', amount:1850, place:'SAMPLE CAFE & RESTAURANT', status:'logged', as:'daily', from:'HNB',
+      text:'HNB SMS ALERT:PURCHASE, Account:0123***3456,Location:SAMPLE CAFE & RESTAURANT, LK,Amount(Approx.):1850.00 LKR' },
+    { id:'demo10', date:k1, kind:'spend', how:'purchase', amount:2400, place:'ABC TRADERS', status:'logged', as:'daily', from:'HNB',
+      text:'HNB SMS ALERT:PURCHASE, Account:0123***3456,Location:ABC TRADERS, LK,Amount(Approx.):2400.00 LKR' },
+    { id:'demo11', date:k1, kind:'spend', how:'internet', amount:1328, place:'Netflix.com, SG', paid:'3.99 USD', status:'logged', as:'daily', from:'HNB',
+      text:'HNB SMS ALERT:INTERNET, Account:0123***3456,Location:Netflix.com, SG,Amount(Approx.):3.99 USD' },
     { id:'demo1', date:k1, kind:'atm', amount:5000, fee:30, place:'Moratuwa', status:'logged', as:'daily', from:'HNB',
       text:'HNB ATM Withdrawal e-Receipt\nAmt(Approx.):  5000.00 LKR\nTxn Fee: 30.00LKR\nLocation: Moratuwa, LKA' },
   ];
@@ -3214,12 +3342,12 @@ const BANK_TABS = [
   { id:'income', label:'Income & card', short:'Income' },
   { id:'stmt',   label:'Statement' },
   { id:'fd',     label:'Fixed deposits', short:'Deposits' },
-  { id:'sms',    label:'Texts' },
+  { id:'sms',    label:'Spending', short:'Spent' },
 ];
 
 function renderBank(){
   const body = document.getElementById('infoBody');
-  const monthly = bankTab === 'income' || bankTab === 'stmt';
+  const monthly = bankTab === 'income' || bankTab === 'stmt' || bankTab === 'sms';
   let monthBar = '';
   if (monthly){
     const { lo, hi } = finRange();
@@ -3263,7 +3391,10 @@ const SMS_CHOICES = ['daily', 'income', 'card', 'none'];
 let smsOpen = null;                                   // the logged text whose answers are showing
 function renderTexts(){
   const pane = document.getElementById('bankPane');
-  const all = smsAll(), wait = all.filter(x => x.status === 'pending'), seen = all.filter(x => x.status !== 'pending');   // every text, counted or not
+  const id = monthId(finAt.getFullYear(), finAt.getMonth()), monName = MONTHS[finAt.getMonth()];
+  const all = smsAll(), wait = all.filter(x => x.status === 'pending');
+  const seen = all.filter(x => x.status !== 'pending' && x.date && x.date.slice(0, 7) === id);   // every text this month, counted or not
+  const untagged = seen.filter(x => smsSpends(x) && !smsCat(x));
   const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)}`;
   const ask = x => x.kind === 'credit' ? 'Came in — income, or not (your own transfer, a refund, someone paying back)?'
                  : x.kind === 'transfer' ? 'Left the account — an expense, a card payment, or your own money?'
@@ -3277,6 +3408,9 @@ function renderTexts(){
         placeholder="LKR" aria-label="What it cost in LKR" data-lkr="${x.id}" />` : ''}${list.map(a =>
       `<button type="button" class="chip ${x.status === 'logged' && x.as === a ? 'on' : ''}" data-id="${x.id}" data-as="${a}">${label(x, a)}</button>`).join('')}</div>`;
   const sum = x => x.currency ? `${x.amount} ${x.currency}` : (x.kind === 'credit' || x.kind === 'reversal' ? '+ ' : '') + LKR(smsTotal(x));
+  const catChips = x => `<div class="sms-cats">${SPEND_CATS.map(c =>
+      `<button type="button" class="chip ${smsCat(x) === c.id ? 'on' : ''}" data-id="${x.id}" data-cat="${c.id}"><i style="background:${CAT_COLOR[c.id]}"></i>${c.label}</button>`).join('')}</div>`;
+  const catTag = x => { const c = smsSpends(x) && smsCat(x); return c ? `<span class="sms-cat" title="${x.cat ? 'Tagged by you' : 'Tagged from the name'}"><i style="background:${CAT_COLOR[c]}"></i>${CAT_LABEL[c]}</span>` : ''; };
   const row = (x, extra = '') => `<div class="sms-top"><span class="d">${day(x.date)}</span><span class="n">${escHtml(smsTitle(x))}</span>
       ${x.amount != null ? `<b class="${x.kind === 'credit' || x.kind === 'reversal' ? 'in' : ''}">${sum(x)}</b>` : ''}${extra}</div>`;
 
@@ -3290,19 +3424,55 @@ function renderTexts(){
   const recent = seen.map(x => {
     const tag = x.status === 'skipped' ? 'Not money' : x.reversed ? 'Refunded' : x.own ? 'Own money' : label(x, x.as) || '';
     return `<div class="sms-item ${x.status === 'skipped' ? 'skip' : ''} ${smsOpen === x.id ? 'open' : ''}" data-row="${x.id}" title="Click to see the text${x.status === 'skipped' ? '' : ' or change what it counts as'}">
-        ${row(x, `<em class="sms-as ${x.as === 'card' ? 'cardpay' : x.as || 'skip'}">${tag}</em>`)}
-        ${smsOpen === x.id ? `<div class="sms-raw">${escHtml(x.text)}</div>${buttons(x, x.kind === 'reversal' ? choices(x) : SMS_CHOICES)}` : ''}
+        ${row(x, `${catTag(x)}<em class="sms-as ${x.as === 'card' ? 'cardpay' : x.as || 'skip'}">${tag}</em>`)}
+        ${smsOpen === x.id ? `<div class="sms-raw">${escHtml(x.text)}</div>${buttons(x, x.kind === 'reversal' ? choices(x) : SMS_CHOICES)}
+          ${smsSpends(x) ? catChips(x) : ''}
+          ${x.status === 'skipped' ? '' : `<input class="sms-note" type="text" maxlength="60" data-note="${x.id}" placeholder="Description (optional)" value="${escHtml(x.note || '')}" aria-label="Description" />`}` : ''}
       </div>`;
   }).join('');
 
+  const sp = spendByCat(id);
+  const pct = v => sp.total ? Math.round(v / sp.total * 100) : 0;
+  const swatch = c => c.color ? `class="cat-sw" style="background:${c.color}"` : `class="cat-sw ${c.cls}"`;
+  const where = sp.total ? `
+    <div class="ibox">
+      <div class="cat-total"><span>Spent in ${monName}</span><b>${LKR(sp.total)}</b></div>
+      <div class="cat-bar" role="img" aria-label="${sp.ranked.map(c => `${c.label} ${pct(c.v)}%`).join(', ')}">${sp.bar.map(c =>
+        `<i ${c.color ? `style="flex:${c.v};background:${c.color}"` : `class="${c.cls}" style="flex:${c.v}"`} title="${c.label} · ${LKR(c.v)} · ${pct(c.v)}%"></i>`).join('')}</div>
+      <div class="cat-rows">${sp.ranked.map(c => `
+        <div class="cat-row"><span ${swatch(c)}></span>
+          <span class="nm">${c.label}${c.n ? `<em>${c.n} payment${c.n === 1 ? '' : 's'}</em>` : ''}</span>
+          <b>${LKR(c.v)}</b><span class="pc">${pct(c.v)}%</span></div>`).join('')}</div>
+    </div>` : '';
+  const toTag = untagged.map(x => `
+      <div class="sms-item">
+        ${row(x)}
+        ${catChips(x)}
+      </div>`).join('');
+
   pane.innerHTML = `
+    ${where}
     ${wait.length ? `<div class="ibox"><h4>To answer · ${wait.length}</h4><div class="sms-list">${waiting}</div>
       <div class="isub">Instinct asks about these too, whenever you chat.</div></div>` : ''}
+    ${untagged.length ? `<div class="ibox"><h4>To tag · ${untagged.length}</h4><div class="sms-list">${toTag}</div>
+      <div class="isub">Couldn’t tell these from the name. One tap each; tap any text below to change its tag or description.</div></div>` : ''}
     <div class="ibox">
-      <h4>Bank texts</h4>
+      <h4>Bank texts · ${monName}</h4>
       ${seen.length ? `<div class="sms-list">${recent}</div>`
-        : `<div class="isub">${wait.length ? 'Nothing else yet.' : 'Nothing yet. Bank texts forwarded from your phone land here: purchases and ATM withdrawals go straight into the day’s spending, and anything unclear waits for you.'}</div>`}
+        : `<div class="isub">${all.length ? `No bank texts in ${monName}.` : 'Nothing yet. Bank texts forwarded from your phone land here: purchases and ATM withdrawals go straight into the day’s spending, and anything unclear waits for you.'}</div>`}
     </div>`;
+
+  pane.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const x = smsAll().find(t => t.id === b.dataset.id);
+    smsTag(b.dataset.id, x && x.cat === b.dataset.cat ? null : b.dataset.cat);   // tap again: back to the guess
+    renderTexts();
+  }));
+  pane.querySelectorAll('[data-note]').forEach(inp => {
+    inp.addEventListener('click', ev => ev.stopPropagation());
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); inp.blur(); } });
+    inp.addEventListener('change', () => { smsDescribe(inp.dataset.note, inp.value); renderTexts(); });
+  });
 
   pane.querySelectorAll('[data-as]').forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation();
@@ -3323,6 +3493,102 @@ function renderSmsBadge(){
   if (!n){ if (b) b.remove(); }
   else { if (!b){ b = document.createElement('span'); b.className = 'coin-n'; btn.appendChild(b); } b.textContent = n; }
   btn.setAttribute('aria-label', 'Finances: fixed deposits and monthly statement' + (n ? ` — ${n} bank text${n === 1 ? '' : 's'} to answer` : ''));
+}
+
+function renderCreditCards(box, editing = null){
+  const list = ccPeek(), tk = key(today());
+  const dLong = k => { const [y,m,d] = k.split('-').map(Number); return `${d} ${MONTHS[m-1].slice(0,3)}${y === Number(tk.slice(0,4)) ? '' : ' ' + y}`; };
+  const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const num = v => Math.round(v).toLocaleString('en-US');
+  const card = (c, i) => {
+    const used = c.limit && c.available != null ? Math.max(0, c.limit - c.available) : null;
+    const pct = used != null && c.limit ? Math.min(100, used / c.limit * 100) : null;
+    const plans = (c.plans || []).map((pl, j) => {
+      const paid = ccPaidNow(pl, c.asOf, tk), left = Math.max(0, pl.of - paid);
+      return `<div class="cc-plan"><span>${escHtml(pl.note || 'Instalment')} · <b>${paid}/${pl.of}</b> · ${LKR(pl.monthly)}/month</span>
+          <b>${left ? num(left * pl.monthly) + ' left' : 'done'}</b>
+          <button class="pl-del" type="button" data-card="${i}" data-plan="${j}" aria-label="Remove instalment plan">✕</button></div>`;
+    }).join('');
+    const due = c.due ? (c.due < tk ? `<span class="due">Was due ${dLong(c.due)}</span>` : `Due <b>${dLong(c.due)}</b> · ${days(tk, c.due)} days`) : '';
+    return `<div class="fd-card cc-card ${editing === i ? 'editing' : ''}" data-cc="${i}" title="Click to edit">
+        <button class="bi-del" type="button" aria-label="Remove card">✕</button>
+        <div class="fd-bank">${escHtml(c.name || 'Credit card')}${c.last4 ? ` <b>••${escHtml(c.last4)}</b>` : ''}</div>
+        <div class="cc-lab">Outstanding</div>
+        <div class="fd-amt"><small>LKR</small>${(c.outstanding || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+        ${pct != null ? `<div class="fd-term">
+            <div class="fd-bar" title="${Math.round(pct)}% of the limit in use"><i style="width:${pct.toFixed(1)}%"></i></div>
+            <div class="fd-line"><span>Using <b>${num(used)}</b> of ${num(c.limit)}</span><span>${num(c.available)} free</span></div>
+          </div>` : ''}
+        ${due || c.minPay != null ? `<div class="fd-line"><span>${due}</span><span>${c.minPay != null ? `Minimum <b>${LKR(c.minPay)}</b>` : ''}</span></div>` : ''}
+        ${plans ? `<div class="cc-plans">${plans}</div>` : ''}
+        ${c.asOf ? `<div class="cc-asof">As of ${dLong(c.asOf)}</div>` : ''}
+      </div>`;
+  };
+  const sel = editing != null ? editing : (list.length === 1 ? 0 : null);
+  box.innerHTML = `
+    <div class="ibox">
+      <h4>Credit card</h4>
+      ${list.length ? `<div class="fd-cards cc-cards">${list.map(card).join('')}</div>` : '<div class="isub">No card added yet.</div>'}
+      <div class="fd-more">
+        <label>Card<input id="ccName" type="text" maxlength="30" placeholder="HNB Visa" /></label>
+        <label>Last 4<input id="ccLast4" type="text" maxlength="4" inputmode="numeric" /></label>
+        <label>Limit<input id="ccLimit" type="number" min="0" step="1000" inputmode="decimal" /></label>
+        <label>Available<input id="ccAvail" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <label>Outstanding<input id="ccOut" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <label>Minimum<input id="ccMin" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <label>Due<input id="ccDue" type="date" /></label>
+        <label>As of<input id="ccAsOf" type="date" /></label>
+        <label>&nbsp;<button class="big-save" id="ccSave" type="button">${editing != null ? 'Save' : 'Add card'}</button></label>
+      </div>
+      ${sel != null ? `<div class="cc-plan-row">
+        <label>Instalment plan<input id="plNote" type="text" maxlength="30" placeholder="e.g. Phone" /></label>
+        <label>Per month<input id="plMonthly" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <label>Paid<input id="plPaid" type="number" min="0" step="1" inputmode="numeric" /></label>
+        <label>Of<input id="plOf" type="number" min="1" step="1" inputmode="numeric" /></label>
+        <button class="big-save" id="plAdd" type="button">Add</button>
+      </div>
+      <div class="isub">Instalments go on ${escHtml(list[sel].name || 'the card')}; one more counts as paid each month after "As of".</div>` : ''}
+    </div>`;
+
+  const $ = id => box.querySelector('#' + id);
+  const n = (id, dp = 2) => { const v = $(id).value.trim(); if (v === '') return null; const x = Number(v); return x >= 0 ? Math.round(x * 10**dp) / 10**dp : null; };
+  const d = id => /^\d{4}-\d{2}-\d{2}$/.test($(id).value) ? $(id).value : null;
+  if (editing != null){
+    const c = list[editing];
+    $('ccName').value = c.name || ''; $('ccLast4').value = c.last4 || ''; $('ccLimit').value = c.limit ?? '';
+    $('ccAvail').value = c.available ?? ''; $('ccOut').value = c.outstanding ?? ''; $('ccMin').value = c.minPay ?? '';
+    $('ccDue').value = c.due || ''; $('ccAsOf').value = c.asOf || '';
+  }
+  $('ccSave').addEventListener('click', () => {
+    const name = $('ccName').value.trim().slice(0, 30);
+    if (!name){ $('ccName').focus(); return; }
+    const c = { name, plans: editing != null ? (list[editing].plans || []) : [] };
+    const last4 = $('ccLast4').value.replace(/\D/g, '').slice(-4); if (last4) c.last4 = last4;
+    const put = (k, v) => { if (v != null) c[k] = v; };
+    put('limit', n('ccLimit')); put('available', n('ccAvail')); put('outstanding', n('ccOut')); put('minPay', n('ccMin'));
+    put('due', d('ccDue')); c.asOf = d('ccAsOf') && d('ccAsOf') <= tk ? d('ccAsOf') : tk;
+    const cc = ccWrite();
+    if (editing != null) cc[editing] = c; else cc.push(c);
+    save(); renderCreditCards(box);
+  });
+  const addPlan = $('plAdd');
+  if (addPlan) addPlan.addEventListener('click', () => {
+    const monthly = n('plMonthly'), of = n('plOf', 0), paid = n('plPaid', 0) ?? 0;
+    if (!monthly){ $('plMonthly').focus(); return; }
+    if (!of || paid > of){ $('plOf').focus(); return; }
+    const c = ccWrite()[sel]; c.plans = [...(c.plans || []), { note: $('plNote').value.trim().slice(0, 30) || 'Instalment', monthly, paid, of }];
+    save(); renderCreditCards(box, editing);
+  });
+  box.querySelectorAll('.cc-card').forEach(el => el.addEventListener('click', ev => {
+    const i = Number(el.dataset.cc);
+    if (ev.target.closest('.pl-del')){
+      const b = ev.target.closest('.pl-del'); ccWrite()[Number(b.dataset.card)].plans.splice(Number(b.dataset.plan), 1);
+      save(); renderCreditCards(box, editing); return;
+    }
+    if (ev.target.closest('.bi-del')){ ccWrite().splice(i, 1); save(); renderCreditCards(box); return; }
+    renderCreditCards(box, i);
+    $('ccOut').focus();
+  }));
 }
 
 function renderDeposits(editing = null){
@@ -3398,7 +3664,9 @@ function renderDeposits(editing = null){
         <label class="chk"><input id="fdRenews" type="checkbox" /> Renews</label>
       </div>
       <div class="isub">Only bank and amount are needed; the rest is as the bank's app shows it.</div>
-    </div>`;
+    </div>
+    <div id="ccBox"></div>`;
+  renderCreditCards(pane.querySelector('#ccBox'));
 
   const $ = id => pane.querySelector('#' + id);
   const bankIn = $('fdBank'), amtIn = $('fdAmt'), saveBtn = $('fdSave');
@@ -3495,8 +3763,8 @@ function renderStatement(){
   const stmt = lines.map(x=>`
       <div><span class="d">${x.lab || mon + ' ' + x.d}</span><span class="n">${escHtml(x.n)}</span>
         <span class="a ${x.in ? 'in' : ''}">${x.in ? '+' : '−'} ${LKR(x.a)}</span></div>`).join('')
-    + (r.total ? `<div><span class="d">${mon}</span><span class="n">Daily spending · ${r.days} day${r.days===1?'':'s'}</span>
-        <span class="a">− ${LKR(r.total)}</span></div>` : '')
+    + (r.total ? spendByCat(id).ranked.map(c => `<div><span class="d">${mon}</span><span class="n">${c.label}${c.id === 'hand' ? '' : ` · ${c.n}`}</span>
+        <span class="a">− ${LKR(c.v)}</span></div>`).join('') : '')
     + (f.card ? `<div><span class="d">${mon}</span><span class="n">Credit card</span>
         <span class="a">− ${LKR(f.card)}</span></div>` : '');
 

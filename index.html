@@ -1997,10 +1997,11 @@ function finMonth(id){
 /* Fixed deposits aren't monthly — one standing list of { bank, amt } plus, when known, what the
    bank's app shows: rate (% a year), months (term), matures ('YYYY-MM-DD', the current term's end),
    atMaturity (LKR paid out then), lien (LKR held against it, e.g. for a card) and renews (true).
-   asOf ('YYYY-MM-DD') is when the amount was last entered: one with a rate but no maturity (a money
+   tax is the % of the interest the bank withholds (advance income tax, 10% in Sri Lanka).
+   asOf ('YYYY-MM-DD') is the date of that balance (by default the day it was entered): one with a rate but no maturity (a money
    market account) keeps growing, so it shows an estimate from then at that yearly rate. */
 const fdNow = (x, tk) => x.rate && !x.matures && x.asOf && tk > x.asOf
-  ? x.amt * (1 + x.rate / 100 * (Date.parse(tk) - Date.parse(x.asOf)) / 864e5 / 365) : x.amt;
+  ? x.amt * (1 + x.rate / 100 * (1 - (x.tax || 0) / 100) * (Date.parse(tk) - Date.parse(x.asOf)) / 864e5 / 365) : x.amt;
 const FD_KEY = '_deposits';
 const fdPeek  = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : [];
 const fdWrite = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : (DB[FD_KEY] = []);
@@ -2488,7 +2489,7 @@ function seedDemo(){
   // two made-up fixed deposits, one with the bank app's details
   DB[FD_KEY] = [
     { bank:'Sample Bank', amt:250000, rate:10.25, months:6, matures:key(addDays(today(), 150)), atMaturity:262700, lien:200000, renews:true },
-    { bank:'Other Bank money market', amt:100000, rate:7.5, asOf:key(addDays(today(), -60)) },
+    { bank:'Other Bank money market', amt:100000, rate:7.5, tax:10, asOf:key(addDays(today(), -60)) },
   ];
   // a few bank texts as the bridge would keep them: two counted, one skipped, three waiting
   const k0 = key(today()), k1 = key(addDays(today(), -1));
@@ -3314,6 +3315,7 @@ function renderDeposits(editing = null){
   const card = (x, i) => {
     const chips = [];
     if (x.rate) chips.push(`<span class="fd-chip rate">${x.rate}%${x.matures ? '' : ' a year'}</span>`);
+    if (x.tax) chips.push(`<span class="fd-chip" title="Withheld from the interest">${x.tax}% tax</span>`);
     if (x.months) chips.push(`<span class="fd-chip">${x.months} months</span>`);
     if (x.rate && !x.matures) chips.push(`<span class="fd-chip">No maturity</span>`);
     if (x.renews) chips.push(`<span class="fd-chip">Renews</span>`);
@@ -3366,6 +3368,8 @@ function renderDeposits(editing = null){
         <label>Matures<input id="fdMatures" type="date" /></label>
         <label>At maturity<input id="fdEnd" type="number" min="0" step="1" inputmode="decimal" /></label>
         <label>Lien<input id="fdLien" type="number" min="0" step="1000" inputmode="numeric" /></label>
+        <label>Tax on interest %<input id="fdTax" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
+        <label>Balance on<input id="fdAsOf" type="date" /></label>
         <label class="chk"><input id="fdRenews" type="checkbox" /> Renews</label>
       </div>
       <div class="isub">Only bank and amount are needed; the rest is as the bank's app shows it.</div>
@@ -3382,7 +3386,9 @@ function renderDeposits(editing = null){
     if (!bank){ bankIn.focus(); return; }
     if (!amt){ amtIn.focus(); return; }
     const was = editIndex !== null ? fdPeek()[editIndex] : null;
-    const x = { bank, amt, asOf: was && was.amt === amt && was.asOf ? was.asOf : key(today()) };
+    const asOfIn = /^\d{4}-\d{2}-\d{2}$/.test($('fdAsOf').value) && $('fdAsOf').value <= key(today()) ? $('fdAsOf').value : null;
+    const x = { bank, amt, asOf: asOfIn || (was && was.amt === amt && was.asOf ? was.asOf : key(today())) };
+    const taxPct = num('fdTax', 2); if (taxPct && taxPct < 100) x.tax = taxPct;
     const rate = num('fdRate', 2), months = num('fdMonths'), end = num('fdEnd', 2), lienAmt = num('fdLien', 2);
     const matures = /^\d{4}-\d{2}-\d{2}$/.test($('fdMatures').value) ? $('fdMatures').value : null;
     if (rate) x.rate = rate; if (months) x.months = months; if (matures) x.matures = matures;
@@ -3410,6 +3416,7 @@ function renderDeposits(editing = null){
       bankIn.value = x.bank; amtIn.value = x.amt;
       $('fdRate').value = x.rate || ''; $('fdMonths').value = x.months || ''; $('fdMatures').value = x.matures || '';
       $('fdEnd').value = x.atMaturity || ''; $('fdLien').value = x.lien || ''; $('fdRenews').checked = !!x.renews;
+      $('fdTax').value = x.tax || ''; $('fdAsOf').value = x.asOf || '';
       saveBtn.textContent = 'Save';
       pane.querySelectorAll('.fd-card').forEach(c => c.classList.toggle('editing', c === row));
       amtIn.focus();

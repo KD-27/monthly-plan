@@ -303,6 +303,15 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 @media (max-width:480px){ .sms-cat + .sms-as{ display:none; } }   /* a tagged expense: the category says enough */
 .sms-cat{ flex:none; display:inline-flex; align-items:center; gap:4px; font-size:10.5px; color:var(--ink-3); }
 .sms-cat i{ width:7px; height:7px; border-radius:2px; }
+.cl-paste{ margin-top:8px; }
+.cl-paste summary{ cursor:pointer; font-size:12px; font-weight:600; color:var(--ink-2); }
+.cl-paste textarea{ display:block; width:100%; margin-top:7px; padding:7px 9px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font:12px/1.4 ui-monospace, Consolas, monospace; resize:vertical; }
+.cl-row{ display:flex; align-items:center; gap:10px; margin-top:6px; }
+.cl-row .isub{ margin-top:0; }
+.cl-one{ margin-top:8px; }
+.cl-edit{ display:flex; gap:6px; align-items:center; margin-top:7px; }
+.cl-edit .sms-note{ margin-top:0; flex:1; }
+.cl-edit .cl-del{ flex:none; padding:4px 10px; font-size:11.5px; }
 .sms-q{ margin-top:6px; color:var(--ink-2); line-height:1.4; }
 .sms-raw{ margin-top:6px; padding:6px 8px; border-radius:6px; background:var(--surface-2); color:var(--ink-3); font-size:11.5px; line-height:1.4; white-space:pre-wrap; word-break:break-word; }
 .sms-ans{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
@@ -2142,7 +2151,8 @@ const CAT_COLOR = Object.fromEntries(SPEND_CATS.map((c, i) => [c.id, `var(--cat-
 const CAT_LABEL = Object.fromEntries(SPEND_CATS.map(c => [c.id, c.label]));
 // checked in this order (Uber Eats is food, Keells Food City is groceries); only sure matches
 const CAT_RULES = [
-  ['food',      /\buber\s*eats\b|pickme\s*food/i],
+  ['other',     /\bfee\b|\bfees\b|interest charge|late payment|stamp duty|\bcess\b/i],
+  ['food',      /\buber\s*eats\b|pickme\s*food|restaurant/i],
   ['transport', /\buber\b|pickme|kangaroo cabs|\btaxi\b|ceypetco|lanka ioc|filling station|fuel|petrol|parking|expressway|railway/i],
   ['subs',      /netflix|spotify|youtube|google|apple\.com|icloud|cloudflare|openai|chatgpt|anthropic|claude\.ai|microsoft|github|adobe|canva|notion/i],
   ['bills',     /dialog|mobitel|hutch|airtel|\bslt\b|\bceb\b|electricity|water board|nwsdb|solo bill pmt|bill pmt/i],
@@ -2152,32 +2162,90 @@ const CAT_RULES = [
   ['food',      /restaurant|\bcaf[eé]\b|coffee|bakery|bakers|bake\s*(mart|house|shop)|biri?yani|\bp\s*&\s*s\b|milk\s*bar|kfc|pizza|burger|mcdonald|subway|kottu|food\s*court|bistro|juice|tea\s*shop|pastry|\bcake|domino|perera & sons|barista|\bjava\b|eatery|hotel/i],
 ];
 const smsAutoCat = x => { const t = `${x.place || ''} ${x.kind === 'unknown' ? '' : ''}`; for (const [c, re] of CAT_RULES) if (re.test(t)) return c; return null; };
-const smsCat = x => x.cat || smsAutoCat(x);
+/** An instalment on the card takes the tag given to the same plan's earlier instalment — tagged once, not monthly. */
+const planOf = x => ((x.note || '').match(/^Instalment \d+\/\d+ · (.+)$/) || [])[1];
+const planCat = x => { const p = planOf(x); if (!p) return null;
+  const y = cardLinesAll().filter(l => l.cat && l !== x && planOf(l) === p).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+  return y ? y.cat : null; };
+const smsCat = x => x.cat || smsAutoCat(x) || planCat(x);
 /** Counted as spending (refunds taken off): what the month's categories add up. */
 const smsSpends = x => x.status === 'logged' && x.as === 'daily' && !x.reversed;
 const smsSpent = x => smsTotal(x) * (x.kind === 'reversal' ? -1 : 1);
+/* Card statement lines: the card's own spending, which the bank never texts — pasted or typed in
+   from the monthly statement, kept under _finance[month].cardLines as
+   { id, date, place (the statement's words), amount (a credit is negative), cat?, note? }.
+   Only the Spending tab counts them: the Statement keeps counting the bill (the Credit card line). */
+const cardLinesOf = id => { const f = (DB[FIN_KEY] || {})[id]; return f && Array.isArray(f.cardLines) ? f.cardLines : []; };
+const cardLinesAll = () => Object.values(DB[FIN_KEY] || {}).flatMap(f => f && Array.isArray(f.cardLines) ? f.cardLines : []);
+/** A bank text or a card line, by id — both can be tagged and described. */
+const spendItem = id => smsAll().find(t => t.id === id) || cardLinesAll().find(t => t.id === id) || null;
+/** Statement text → lines to keep and lines left out, with why. Reads "dd/mm/yyyy [dd/mm/yyyy] words amount [CR]"
+    (CR before or after the amount). Payments to the card are left out (my own money); a purchase turned into
+    instalments and its conversion credit cancel, its monthly "Instalment Principle" counting instead,
+    named after the card's plan with that monthly amount. */
+function readCardStatement(text, plans = []){
+  const keep = [], out = [];
+  const re = /(\d{2})\/(\d{2})\/(\d{4})\s+(?:(\d{2})\/(\d{2})\/(\d{4})\s+)?(.+?)\s+(CR\s+)?([\d,]+\.\d{2})(\s*CR)?\s*$/i;
+  for (const raw of String(text || '').split(/\r?\n/)){
+    const m = raw.trim().match(re); if (!m) continue;
+    const date = m[4] ? `${m[6]}-${m[5]}-${m[4]}` : `${m[3]}-${m[2]}-${m[1]}`;     // the transaction date when given
+    const place = m[7].replace(/\s+/g, ' ').trim().slice(0, 60), amt = Number(m[9].replace(/,/g, ''));
+    const credit = !!(m[8] || m[10]);
+    if (credit && /^payment\b/i.test(place)){ out.push({ place, amt, why: 'a payment to the card' }); continue; }
+    keep.push({ date, place, amount: credit ? -amt : amt });
+  }
+  // instalment conversions: the credit and the purchase it converts drop out together
+  for (const c of keep.filter(x => x.amount < 0 && /conv.*inst/i.test(x.place))){
+    const buy = keep.find(x => x.amount === -c.amount && !x.gone && !/instal?ment/i.test(x.place));
+    c.gone = true; out.push({ place: c.place, amt: -c.amount, why: 'turned into instalments' });
+    if (buy){ buy.gone = true; out.push({ place: buy.place, amt: buy.amount, why: 'paid in instalments instead' }); }
+  }
+  for (const x of keep){
+    const im = x.place.match(/instal?ment\s*princip\w*\s*-?\s*(\d+)\s*\/\s*(\d+)/i);
+    const plan = im && plans.find(pl => Math.abs(pl.monthly - x.amount) < 0.02);
+    if (im) x.note = `Instalment ${im[1]}/${im[2]}${plan ? ' · ' + plan.note : ''}`;
+  }
+  return { keep: keep.filter(x => !x.gone), out };
+}
+function addCardLines(lines){
+  let added = 0;
+  for (const x of lines){
+    const list = finMonth(x.date.slice(0, 7)), cl = list.cardLines = Array.isArray(list.cardLines) ? list.cardLines : [];
+    if (cl.some(y => y.date === x.date && y.place === x.place && y.amount === x.amount)) continue;   // pasted twice
+    cl.push({ id: 'cl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: x.date, place: x.place, amount: x.amount, ...(x.note ? { note: x.note } : {}) });
+    added++;
+  }
+  if (added) save();
+  return added;
+}
+function removeCardLine(id){
+  for (const f of Object.values(DB[FIN_KEY] || {})) if (f && Array.isArray(f.cardLines)) f.cardLines = f.cardLines.filter(x => x.id !== id);
+  save();
+}
 function smsTag(id, cat){
-  const x = smsAll().find(t => t.id === id); if (!x) return;
+  const x = spendItem(id); if (!x) return;
   if (cat) x.cat = cat; else delete x.cat;
   save();
 }
 function smsDescribe(id, text){
-  const x = smsAll().find(t => t.id === id); if (!x) return;
+  const x = spendItem(id); if (!x) return;
   const t = String(text || '').trim().slice(0, 60);
   if (t) x.note = t; else delete x.note;
   save();
 }
-/** The month 'YYYY-MM' by category: [{id, label, v, color, n}] largest first, plus untagged and typed-in. */
-function spendByCat(id){
+/** The month 'YYYY-MM' by category: [{id, label, v, color, n}] largest first, plus untagged and typed-in;
+    withCard adds the card statement's lines (the Spending tab — not the Statement, which counts the bill). */
+function spendByCat(id, withCard = false){
   const by = {}, untagged = { v: 0, n: 0 };
   let fromTexts = 0;
+  const add = (v, c) => { if (c){ by[c] = by[c] || { v: 0, n: 0 }; by[c].v += v; by[c].n++; } else { untagged.v += v; untagged.n++; } };
   for (const x of smsAll()){
     if (!smsSpends(x) || !x.date || x.date.slice(0, 7) !== id) continue;
-    const v = smsSpent(x), c = smsCat(x);
+    const v = smsSpent(x);
     fromTexts += v;
-    if (c){ by[c] = by[c] || { v: 0, n: 0 }; by[c].v += v; by[c].n++; }
-    else { untagged.v += v; untagged.n++; }
+    add(v, smsCat(x));
   }
+  if (withCard) for (const x of cardLinesOf(id)) add(x.amount, smsCat(x));
   let month = 0;
   for (const k of Object.keys(DB)) if (isDayKey(k) && k.slice(0, 7) === id) month += DB[k].money || 0;
   const rows = SPEND_CATS.filter(c => by[c.id] && by[c.id].v > 0).map(c => ({ id: c.id, label: c.label, v: by[c.id].v, n: by[c.id].n, color: CAT_COLOR[c.id] }));
@@ -2614,6 +2682,11 @@ function seedDemo(){
   TASKS.filter(t => !t.type && (t.group === 'Morning' || t.group === 'Afternoon')).slice(0, 5)
     .forEach(t => t0.checks[t.id] = true);
   t0.water = 1400; t0.money = 640;
+  // a month's card statement (made up), read the way a pasted one is
+  { const k = key(addDays(today(), -2)), d = k.split('-').reverse().join('/');
+    addCardLines(readCardStatement([`${d} ${d} SAMPLE RESTAURANT 3,580.00`, `${d} ${d} Annual Fee 4,000.00`,
+      `${d} ${d} Payment 073 CR 43,316.00`, `${d} ${d} SAMPLE STORE 35,500.00`, `${d} ${d} Conv_Trxn_To_Inst CR 35,500.00`,
+      `${d} ${d} Instalment Principle - 1/6 2,500.00`].join('\n'), [{ note:'Phone', monthly:2500 }]).keep); }
   DB[CC_KEY] = [{ name:'Sample Visa', last4:'1234', limit:200000, available:150000, outstanding:12500.5, minPay:1250, due:key(addDays(today(), 20)),
     asOf:key(today()), plans:[{ note:'Phone', monthly:2500, paid:3, of:6 }] }];
   // two made-up fixed deposits, one with the bank app's details
@@ -3394,7 +3467,8 @@ function renderTexts(){
   const id = monthId(finAt.getFullYear(), finAt.getMonth()), monName = MONTHS[finAt.getMonth()];
   const all = smsAll(), wait = all.filter(x => x.status === 'pending');
   const seen = all.filter(x => x.status !== 'pending' && x.date && x.date.slice(0, 7) === id);   // every text this month, counted or not
-  const untagged = seen.filter(x => smsSpends(x) && !smsCat(x));
+  const cardLines = cardLinesOf(id).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+  const untagged = [...seen.filter(x => smsSpends(x) && !smsCat(x)), ...cardLines.filter(x => !smsCat(x))];
   const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)}`;
   const ask = x => x.kind === 'credit' ? 'Came in — income, or not (your own transfer, a refund, someone paying back)?'
                  : x.kind === 'transfer' ? 'Left the account — an expense, a card payment, or your own money?'
@@ -3431,7 +3505,7 @@ function renderTexts(){
       </div>`;
   }).join('');
 
-  const sp = spendByCat(id);
+  const sp = spendByCat(id, true);
   const pct = v => sp.total ? Math.round(v / sp.total * 100) : 0;
   const swatch = c => c.color ? `class="cat-sw" style="background:${c.color}"` : `class="cat-sw ${c.cls}"`;
   const where = sp.total ? `
@@ -3444,11 +3518,37 @@ function renderTexts(){
           <span class="nm">${c.label}${c.n ? `<em>${c.n} payment${c.n === 1 ? '' : 's'}</em>` : ''}</span>
           <b>${LKR(c.v)}</b><span class="pc">${pct(c.v)}%</span></div>`).join('')}</div>
     </div>` : '';
+  const cardRow = (x, extra = '') => `<div class="sms-top"><span class="d">${day(x.date)}</span><span class="n">${escHtml(x.note || x.place)}</span>
+      <b class="${x.amount < 0 ? 'in' : ''}">${x.amount < 0 ? '+ ' : ''}${LKR(Math.abs(x.amount))}</b>${extra}</div>`;
   const toTag = untagged.map(x => `
       <div class="sms-item">
-        ${row(x)}
+        ${x.status ? row(x) : cardRow(x)}
         ${catChips(x)}
       </div>`).join('');
+  const cardList = cardLines.map(x => `
+      <div class="sms-item ${smsOpen === x.id ? 'open' : ''}" data-row="${x.id}" title="Click to change its tag or description">
+        ${cardRow(x, `${smsCat(x) ? `<span class="sms-cat"><i style="background:${CAT_COLOR[smsCat(x)]}"></i>${CAT_LABEL[smsCat(x)]}</span>` : ''}`)}
+        ${smsOpen === x.id ? `<div class="sms-raw">${escHtml(x.place)}</div>${catChips(x)}
+          <div class="cl-edit"><input class="sms-note" type="text" maxlength="60" data-note="${x.id}" placeholder="Description (optional)" value="${escHtml(x.note || '')}" aria-label="Description" />
+          <button class="chip cl-del" type="button" data-cl-del="${x.id}">Remove</button></div>` : ''}
+      </div>`).join('');
+  const cardBox = `
+    <div class="ibox">
+      <h4>On the card · ${monName}</h4>
+      ${cardLines.length ? `<div class="sms-list">${cardList}</div>` : `<div class="isub">Nothing from the card statement for ${monName} yet.</div>`}
+      <details class="cl-paste" ${cardLines.length ? '' : 'open'}>
+        <summary>Add from the card statement</summary>
+        <textarea id="clText" rows="5" placeholder="Paste the statement's lines: 15/11/2026 15/11/2026 SOFTLOGIC RESTAURANT 3,580.00"></textarea>
+        <div class="cl-row"><button class="big-save" id="clRead" type="button">Add lines</button><span class="isub" id="clMsg"></span></div>
+        <div class="big-add-row cl-one">
+          <input class="big-date" id="clDate" type="date" aria-label="Date" />
+          <input class="big-note" id="clPlace" type="text" maxlength="60" placeholder="What" aria-label="What" />
+          <input class="big-amt" id="clAmt" type="number" step="0.01" placeholder="Amount" inputmode="decimal" aria-label="Amount" />
+          <button class="big-save" id="clAdd" type="button">Add</button>
+        </div>
+      </details>
+      <div class="isub">The card's spending, which the bank doesn't text — counted in the split above. Payments to the card and purchases turned into instalments are left out (each month's instalment counts instead). The Statement still counts the bill itself.</div>
+    </div>`;
 
   pane.innerHTML = `
     ${where}
@@ -3456,6 +3556,7 @@ function renderTexts(){
       <div class="isub">Instinct asks about these too, whenever you chat.</div></div>` : ''}
     ${untagged.length ? `<div class="ibox"><h4>To tag · ${untagged.length}</h4><div class="sms-list">${toTag}</div>
       <div class="isub">Couldn’t tell these from the name. One tap each; tap any text below to change its tag or description.</div></div>` : ''}
+    ${cardBox}
     <div class="ibox">
       <h4>Bank texts · ${monName}</h4>
       ${seen.length ? `<div class="sms-list">${recent}</div>`
@@ -3464,7 +3565,7 @@ function renderTexts(){
 
   pane.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation();
-    const x = smsAll().find(t => t.id === b.dataset.id);
+    const x = spendItem(b.dataset.id);
     smsTag(b.dataset.id, x && x.cat === b.dataset.cat ? null : b.dataset.cat);   // tap again: back to the guess
     renderTexts();
   }));
@@ -3473,6 +3574,31 @@ function renderTexts(){
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); inp.blur(); } });
     inp.addEventListener('change', () => { smsDescribe(inp.dataset.note, inp.value); renderTexts(); });
   });
+  pane.querySelectorAll('[data-cl-del]').forEach(b => b.addEventListener('click', ev => {
+    ev.stopPropagation(); removeCardLine(b.dataset.clDel); smsOpen = null; renderTexts();
+  }));
+  const clRead = pane.querySelector('#clRead');
+  if (clRead){
+    const plans = ccPeek().flatMap(c => c.plans || []);
+    pane.querySelector('.cl-paste').addEventListener('click', ev => ev.stopPropagation());
+    clRead.addEventListener('click', () => {
+      const r = readCardStatement(pane.querySelector('#clText').value, plans);
+      if (!r.keep.length && !r.out.length){ pane.querySelector('#clMsg').textContent = 'No lines with a date and an amount found.'; return; }
+      const n = addCardLines(r.keep);
+      const months = [...new Set(r.keep.map(x => MONTHS[Number(x.date.slice(5, 7)) - 1].slice(0, 3)))].join(', ');
+      const already = r.keep.length - n;
+      toast(`Added ${n} card line${n === 1 ? '' : 's'}${months ? ' (' + months + ')' : ''}${already ? ` · ${already} already in` : ''}${r.out.length ? ` · left out ${r.out.length}: ${r.out.map(o => o.why).join(', ')}` : ''}`);
+      renderTexts();
+    });
+    pane.querySelector('#clAdd').addEventListener('click', () => {
+      const date = pane.querySelector('#clDate').value, place = pane.querySelector('#clPlace').value.trim(), amt = Number(pane.querySelector('#clAmt').value);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)){ pane.querySelector('#clDate').focus(); return; }
+      if (!place){ pane.querySelector('#clPlace').focus(); return; }
+      if (!amt){ pane.querySelector('#clAmt').focus(); return; }
+      addCardLines([{ date, place: place.slice(0, 60), amount: Math.round(amt * 100) / 100 }]);
+      renderTexts();
+    });
+  }
 
   pane.querySelectorAll('[data-as]').forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation();

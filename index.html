@@ -231,11 +231,12 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .sms-top b{ flex:none; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
 .sms-top b.in{ color:var(--good-ink); }
 .sms-as{ flex:none; font-style:normal; font-size:10.5px; font-weight:650; color:var(--ink-3); width:84px; text-align:right; }
-.sms-as.daily{ color:var(--ink-2); } .sms-as.income{ color:var(--good-ink); }
+.sms-as.daily, .sms-as.cardpay{ color:var(--ink-2); } .sms-as.income{ color:var(--good-ink); }
 .sms-q{ margin-top:6px; color:var(--ink-2); line-height:1.4; }
 .sms-raw{ margin-top:6px; padding:6px 8px; border-radius:6px; background:var(--surface-2); color:var(--ink-3); font-size:11.5px; line-height:1.4; white-space:pre-wrap; word-break:break-word; }
 .sms-ans{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 .sms-ans .chip{ padding:5px 11px; }
+.sms-ans .sms-lkr{ width:96px; height:30px; }
 
 .ibig{ display:flex; align-items:center; gap:13px; }
 .idisc{ width:46px; height:46px; flex:none; display:grid; place-items:center; border-radius:50%;
@@ -1970,8 +1971,10 @@ const FIN_COLORS = { daily:'#3A72B5', big:'#D26A3A', card:'#23A073' };   // vali
    (instinct-bridge/src/money-texts.js) and kept newest first under _sms. Purchases,
    online payments and ATM withdrawals are counted as daily spending on arrival; money
    coming in, transfers and texts it couldn't read wait here ('pending') to be answered.
-   An answer, here or through Instinct, counts it as daily spending, a big purchase,
-   income or nothing, taking back what it counted as before — the same steps as the
+   Credit-card bill payments go on the month's Credit card line, and SOLO wallet top-ups and
+   reloads (own money) count as nothing, both on arrival. An answer, here or through Instinct,
+   counts it as an expense, income, a card payment or nothing ('big' only on texts answered
+   before 4 Dec 2026), taking back what it counted as before — the same steps as the
    bridge's effects(), so both sides keep one log. */
 const SMS_KEY = '_sms';
 const smsAll = () => Array.isArray(DB[SMS_KEY]) ? DB[SMS_KEY] : [];
@@ -1980,29 +1983,38 @@ const smsTotal = x => Math.round(((x.amount || 0) + (x.fee || 0)) * 100) / 100;
 function smsTitle(x){
   if (x.kind === 'skip') return x.why ? x.why[0].toUpperCase() + x.why.slice(1) : 'No money moved';
   if (x.kind === 'atm') return 'ATM withdrawal' + (x.place ? ' · ' + x.place : '');
+  if (x.kind === 'reversal') return 'Refund' + (x.place ? ' · ' + x.place : '');
   const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : null;
-  const word = { spend:'Spent', credit:'Money in', transfer:'Money out', unknown:'Bank text' }[x.kind] || 'Bank text';
-  return (how ? how + ' · ' : word + (x.place ? ' · ' : '')) + (x.place || '');
+  if (x.kind === 'cardpay') return 'Credit card bill';
+  const word = { spend:'Spent', credit:'Money in', transfer:'Money out', unknown:'Bank text', foreign:'Paid abroad', own:'Own money' }[x.kind] || 'Bank text';
+  return (how ? how + ' · ' : word + (x.place ? ' · ' : '')) + (x.place || '') + (x.paid ? ` (${x.paid})` : '');
 }
 function smsEffect(x, as, sign){
   const amt = smsTotal(x), k = x.date;
+  if (x.kind === 'reversal' && as === 'daily') sign = -sign;          // a refund taken off spending
   if (as === 'daily'){ const e = entry(k); e.money = Math.max(0, Math.round((e.money || 0) + sign * amt)); }
   else if (as === 'big'){
     const e = entry(k);
     if (sign > 0) e.big.push({ amt: Math.round(amt), note: smsTitle(x).slice(0, 40), sms: x.id });
     else { const i = e.big.findIndex(b => b.sms === x.id); if (i >= 0) e.big.splice(i, 1); }
+  } else if (as === 'card'){
+    const f = finMonth(k.slice(0, 7)); f.card = Math.max(0, Math.round((f.card || 0) + sign * amt));
   } else if (as === 'income'){
     const f = finMonth(k.slice(0, 7));
     if (sign > 0) f.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
     else f.income = f.income.filter(i => i.sms !== x.id);
   }
 }
-/** Count text `id` as daily | big | income | none. */
-function smsAnswer(id, as){
+/** Count text `id` as daily (an expense) | income | card (a card payment) | none. */
+function smsAnswer(id, as, lkr){
   const x = smsAll().find(t => t.id === id); if (!x) return;
   const was = x.status === 'logged' ? x.as : null;
   if (was === as) return;
   if (was) smsEffect(x, was, -1);
+  if (x.currency && as !== 'none'){                    // paid in another currency: count what it cost in LKR
+    if (!(lkr > 0)) return;
+    x.paid = `${x.amount} ${x.currency}`; x.amount = Math.round(lkr * 100) / 100; delete x.currency;
+  }
   smsEffect(x, as, 1);
   x.status = 'logged'; x.as = as;
   save();
@@ -2441,10 +2453,14 @@ function seedDemo(){
       text:'Your card ending ••1234 was used for LKR 2,450.00 at KEELLS SUPER today.' },
     { id:'demo5', date:k0, kind:'transfer', amount:10000, place:'MB Fund Trf/0123XXXXX78', status:'pending', from:'HNB',
       text:'LKR 10,000.00 debited to Ac No:0123XXXXX56 Reason:MB Fund Trf/0123XXXXX78 Bal:LKR 51,333.89' },
+    { id:'demo7', date:k1, kind:'foreign', amount:3.99, currency:'USD', place:'Netflix.com, SG', how:'internet', status:'pending', from:'HNB',
+      text:'HNB SMS ALERT:INTERNET, Account:0123***3456,Location:Netflix.com, SG,Amount(Approx.):3.99 USD' },
     { id:'demo4', date:k0, kind:'credit', amount:150000, place:'Salary', status:'pending', from:'HNB',
       text:'LKR 150,000.00 credited to Ac No:0123XXXXX56 Reason:Salary Bal:LKR 201,333.89' },
-    { id:'demo3', date:k0, kind:'skip', why:'card bill payment', amount:38841.21, status:'skipped', from:'HNB',
-      text:'Thank you for your payment of LKR 38,841.21 made to Card No. 4000 XXXX XXXX 1234.' },
+    { id:'demo3', date:k0, kind:'cardpay', amount:38841.21, place:'MB BillPmt/Credit Card Pmt HNB/••1234', status:'logged', as:'card', from:'HNB',
+      text:'LKR 38,841.21 debited to Ac No:0123XXXXX56 Reason:MB BillPmt/Credit Card Pmt HNB/40000000001234 Bal:LKR 41,333.89' },
+    { id:'demo8', date:k1, kind:'own', amount:100, place:'SOLO Wallet Top-up/••0001', status:'logged', as:'none', own:true, from:'HNB',
+      text:'LKR 100.00 debited to Ac No:0123XXXXX56 Reason:SOLO Wallet Top-up/00000001 Bal:LKR 41,233.89' },
     { id:'demo2', date:k0, kind:'spend', how:'internet', amount:410, place:'UBER', status:'logged', as:'daily', from:'HNB',
       text:'HNB SMS ALERT:INTERNET, Account:0123***3456,Location:UBER, LK,Amount(Approx.):410.00 LKR' },
     { id:'demo1', date:k1, kind:'atm', amount:5000, fee:30, place:'Moratuwa', status:'logged', as:'daily', from:'HNB',
@@ -3165,20 +3181,27 @@ function renderBank(){
 }
 
 /* ---- Texts: bank SMS from the phone. What waits for an answer first, then what came in. ---- */
-const SMS_AS = { daily:'Daily spending', big:'Big purchase', income:'Income', none:'Not counted' };
+const SMS_AS = { daily:'Expense', income:'Income', card:'Card payment', none:'Don’t count', big:'Big purchase' };   // big: old answers only
+const SMS_CHOICES = ['daily', 'income', 'card', 'none'];
 let smsOpen = null;                                   // the logged text whose answers are showing
 function renderTexts(){
   const pane = document.getElementById('bankPane');
-  const all = smsAll(), wait = all.filter(x => x.status === 'pending'), seen = all.filter(x => x.status !== 'pending').slice(0, 40);
+  const all = smsAll(), wait = all.filter(x => x.status === 'pending'), seen = all.filter(x => x.status !== 'pending');   // every text, counted or not
   const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)}`;
   const ask = x => x.kind === 'credit' ? 'Came in — income, or not (your own transfer, a refund, someone paying back)?'
-                 : x.kind === 'transfer' ? 'Left the account — spending, or a move to your own account?'
+                 : x.kind === 'transfer' ? 'Left the account — an expense, a card payment, or your own money?'
+                 : x.kind === 'foreign' ? `Paid in ${x.currency} — what did it cost in LKR? (The bank app or statement shows it.)`
+                 : x.kind === 'reversal' ? 'Given back, but the payment it undoes isn’t here (refunds can come days late) — take it off spending, count it as income, or not at all?'
                  : 'Couldn’t read this one for sure — what was it?';
-  const choices = x => x.kind === 'credit' ? ['income', 'none'] : x.kind === 'transfer' ? ['daily', 'big', 'none'] : ['daily', 'big', 'income', 'none'];
-  const buttons = (x, list) => `<div class="sms-ans">${list.map(a =>
-      `<button type="button" class="chip ${x.status === 'logged' && x.as === a ? 'on' : ''}" data-id="${x.id}" data-as="${a}">${a === 'none' && x.kind === 'transfer' ? 'My own account' : SMS_AS[a]}</button>`).join('')}</div>`;
+  const choices = x => x.kind === 'credit' ? ['income', 'none'] : x.kind === 'reversal' ? ['daily', 'income', 'none']
+                     : x.kind === 'transfer' ? ['daily', 'card', 'none'] : x.kind === 'foreign' ? ['daily', 'none'] : SMS_CHOICES;
+  const label = (x, a) => a === 'daily' && x.kind === 'reversal' ? 'Off spending' : a === 'none' && x.kind === 'transfer' ? 'My own money' : SMS_AS[a];
+  const buttons = (x, list) => `<div class="sms-ans">${x.currency ? `<input class="money-input sms-lkr" type="number" min="0" step="1" inputmode="decimal"
+        placeholder="LKR" aria-label="What it cost in LKR" data-lkr="${x.id}" />` : ''}${list.map(a =>
+      `<button type="button" class="chip ${x.status === 'logged' && x.as === a ? 'on' : ''}" data-id="${x.id}" data-as="${a}">${label(x, a)}</button>`).join('')}</div>`;
+  const sum = x => x.currency ? `${x.amount} ${x.currency}` : (x.kind === 'credit' || x.kind === 'reversal' ? '+ ' : '') + LKR(smsTotal(x));
   const row = (x, extra = '') => `<div class="sms-top"><span class="d">${day(x.date)}</span><span class="n">${escHtml(smsTitle(x))}</span>
-      ${x.amount != null ? `<b class="${x.kind === 'credit' ? 'in' : ''}">${x.kind === 'credit' ? '+ ' : ''}${LKR(smsTotal(x))}</b>` : ''}${extra}</div>`;
+      ${x.amount != null ? `<b class="${x.kind === 'credit' || x.kind === 'reversal' ? 'in' : ''}">${sum(x)}</b>` : ''}${extra}</div>`;
 
   const waiting = wait.map(x => `
       <div class="sms-item wait">
@@ -3188,10 +3211,10 @@ function renderTexts(){
         ${buttons(x, choices(x))}
       </div>`).join('');
   const recent = seen.map(x => {
-    const tag = x.status === 'skipped' ? 'Not money' : SMS_AS[x.as] || '';
+    const tag = x.status === 'skipped' ? 'Not money' : x.reversed ? 'Refunded' : x.own ? 'Own money' : label(x, x.as) || '';
     return `<div class="sms-item ${x.status === 'skipped' ? 'skip' : ''} ${smsOpen === x.id ? 'open' : ''}" data-row="${x.id}" title="Click to see the text${x.status === 'skipped' ? '' : ' or change what it counts as'}">
-        ${row(x, `<em class="sms-as ${x.as || 'skip'}">${tag}</em>`)}
-        ${smsOpen === x.id ? `<div class="sms-raw">${escHtml(x.text)}</div>${buttons(x, ['daily', 'big', 'income', 'none'])}` : ''}
+        ${row(x, `<em class="sms-as ${x.as === 'card' ? 'cardpay' : x.as || 'skip'}">${tag}</em>`)}
+        ${smsOpen === x.id ? `<div class="sms-raw">${escHtml(x.text)}</div>${buttons(x, x.kind === 'reversal' ? choices(x) : SMS_CHOICES)}` : ''}
       </div>`;
   }).join('');
 
@@ -3206,7 +3229,9 @@ function renderTexts(){
 
   pane.querySelectorAll('[data-as]').forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation();
-    smsAnswer(b.dataset.id, b.dataset.as);
+    const lkrIn = pane.querySelector(`[data-lkr="${b.dataset.id}"]`);
+    if (lkrIn && b.dataset.as !== 'none' && !(Number(lkrIn.value) > 0)){ lkrIn.focus(); return; }   // a foreign payment needs its LKR cost
+    smsAnswer(b.dataset.id, b.dataset.as, lkrIn ? Number(lkrIn.value) : null);
     smsOpen = null; renderBank(); renderSmsBadge(); renderCalendar(); renderTitle(); renderRank();
   }));
   pane.querySelectorAll('[data-row]').forEach(r => r.addEventListener('click', () => {
@@ -5629,7 +5654,7 @@ ENDPOINTS
 6. Deadlines: GET /api/deadlines | POST /api/deadline {"title":"...","due":"YYYY-MM-DD or friday or 20 Oct","note":"..."} | PATCH /api/deadline {"match":"words","status":"done" or "cancelled" or "open"} | DELETE /api/deadline?match=words (only for one added by mistake; done or cancelled keeps it).
 7. Mind maps: GET /api/mindmaps | GET /api/mindmap?match=words | POST /api/mindmap {"title":"...","branches":[{"text":"Writing","children":["Abstract","Results"]},"Submission"],"deadline":"words from a deadline (optional)"} | PATCH /api/mindmap {"match":"...","add":{"under":"box","items":["..."]},"tick":["box"],"untick":["box"],"rename":{"box":"old","to":"new"},"remove":["box"]} | DELETE /api/mindmap?match=words
 8. GET /api/log : what you changed recently | POST /api/undo : take your last change back. When I say "undo", "that's wrong" or "you misheard", call /api/undo.
-9. Bank texts: my phone forwards my bank's SMS to the app. Card purchases, online payments and ATM withdrawals are added to that day's spending by themselves. Texts it can't place wait for me: GET /api/summary lists them under "money_texts_pending", each with an "id" and a "question". Whenever there are any, ask me about them in one short line each at the end of your reply. When I answer, call POST /api/money-text {"id":"...","as":"daily"} where "as" is "daily" (spending), "big" (a big purchase), "income" or "none" (not counted, e.g. a move between my own accounts). The same call changes a text that was already counted ("that Uber wasn't mine" → {"match":"uber","as":"none"}). GET /api/money-texts?status=all lists recent ones. Before logging money I mention with spent_add or big_purchase, check GET /api/money-texts?status=logged: if a bank text already counted it (same day, same amount), don't add it again. If you can't send POST, put it in the Notion inbox with Action "money text" and the same JSON as Body.
+9. Bank texts: my phone forwards my bank's SMS to the app. Card purchases, online payments and ATM withdrawals are added to that day's spending by themselves; credit-card bill payments go on the month's Credit card line, and SOLO wallet top-ups/reloads (my own money) aren't counted. Texts it can't place wait for me: GET /api/summary lists them under "money_texts_pending", each with an "id" and a "question". Whenever there are any, ask me about them in one short line each at the end of your reply. When I answer, call POST /api/money-text {"id":"...","as":"daily"} where "as" is "daily" (an expense), "income", "card" (a credit-card payment, mine or one I paid for someone) or "none" (don't count it, e.g. a move between my own accounts). There is no big-purchase answer for bank texts. For a refund whose payment wasn't found, "daily" takes it off that day's spending. Payments in another currency are converted at today's rate by themselves; if one still waits (it has "currency"), answer with what it cost in LKR: {"id":"...","as":"daily","lkr":1250}. Refunds take their payment off by themselves. The same call changes a text that was already counted ("that Uber wasn't mine" → {"match":"uber","as":"none"}). GET /api/money-texts?status=all lists recent ones. Before logging money I mention with spent_add or big_purchase, check GET /api/money-texts?status=logged: if a bank text already counted it (same day, same amount), don't add it again. If you can't send POST, put it in the Notion inbox with Action "money text" and the same JSON as Body.
 
 HOW TO REPLY
 - From a voice note, catch every item and send them together in one /api/day call.

@@ -24,7 +24,7 @@
    SMS Forwarder app; it opens that one address and nothing else (money-texts.js).
    ============================================================ */
 import { runInbox } from './notion-inbox.js';
-import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, ANSWERS } from './money-texts.js';
+import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, reversedBy, otherHalf, ANSWERS } from './money-texts.js';
 
 /* ---- the app's fixed rules (index.html → CONFIG / SCORING) ---- */
 const WATER_TARGET_ML = 3000;
@@ -50,7 +50,11 @@ class Conflict extends Error {}
 export default {
   fetch: (request, env) => handle(request, env),
   /* every minute (wrangler.toml [triggers]): apply what Instinct left in the Notion inbox */
-  async scheduled(event, env, ctx){ ctx.waitUntil(runInbox(env, handle)); },
+  async scheduled(event, env, ctx){
+    ctx.waitUntil(runInbox(env, handle));
+    // a foreign payment whose rate couldn't be fetched when it came in: try again
+    ctx.waitUntil(handle(new Request('https://cron.internal/api/money-texts/convert', { method: 'POST' }), env, { internal: true }));
+  },
 };
 
 /** One request. `internal` is the Notion inbox calling its own actions: no key, and the
@@ -584,23 +588,59 @@ const ROUTES = {
     let date = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : fwd.at ? dayKey(new Date(fwd.at + ctx.offset * 60000)) : ctx.today;
     if (date > ctx.today || date < addDaysKey(ctx.today, -400)) date = ctx.today;
     const counts = r.kind === 'spend' || r.kind === 'atm';
-    const item = { id, at: stamp(ctx), from: fwd.from.slice(0, 30), kind: r.kind, date,
-      ...(r.amount != null ? { amount: r.amount } : {}), ...(r.fee ? { fee: r.fee } : {}), ...(r.place ? { place: r.place } : {}),
+    const settled = r.kind === 'cardpay' ? 'card' : r.kind === 'own' ? 'none' : null;   // known on arrival, no question
+    const at = fwd.at > 1e12 ? (d => `${dayKey(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`)(new Date(fwd.at + ctx.offset * 60000)) : stamp(ctx);
+    const item = { id, at, from: fwd.from.slice(0, 30), kind: r.kind, date,
+      ...(r.amount != null ? { amount: r.amount } : {}), ...(r.currency ? { currency: r.currency } : {}),
+      ...(r.fee ? { fee: r.fee } : {}), ...(r.place ? { place: r.place } : {}),
       ...(r.how ? { how: r.how } : {}), ...(r.why ? { why: r.why } : {}),
-      status: counts ? 'logged' : r.kind === 'skip' ? 'skipped' : 'pending', ...(counts ? { as: 'daily' } : {}),
+      status: counts || settled ? 'logged' : r.kind === 'skip' ? 'skipped' : 'pending', ...(counts ? { as: 'daily' } : {}),
+      ...(settled ? { as: settled } : {}), ...(r.kind === 'own' ? { own: true } : {}),
       text: maskNumbers(fwd.text).slice(0, 400) };
-    let dup = false;
+    let dup = false, undone = null;
     await change(ctx, SMS_KEY, 'money text', cur => {
-      const list = cur || [];
-      if (list.some(x => x.id === id)){ dup = true; return list; }
+      let list = cur || [];
+      dup = list.some(x => x.id === id); undone = null;
+      if (dup) return list;
+      if (r.kind === 'reversal'){
+        // a refund: the payment it undoes stops counting; without one to match, it waits for an answer
+        const hit = reversedBy(list, item);
+        if (hit){
+          undone = hit;
+          list = list.map(x => x === hit ? { ...x, as: 'none', reversed: item.date } : x);
+          Object.assign(item, { status: 'skipped', why: `refund of the ${hit.date} payment` });
+        } else Object.assign(item, { status: 'pending' }), delete item.why;
+      }
+      // out and back in, same amount, within a day: my own money moving — neither half counts
+      const pair = item.status === 'pending' ? otherHalf(list, item) : null;
+      if (pair){
+        const own = { status: 'logged', as: 'none', own: true };
+        list = list.map(x => x === pair ? { ...x, ...own } : x);
+        Object.assign(item, own);
+      }
       return trimList([item, ...list]);
     }, { silent: true });
     if (dup) return { stored: false, why: 'already have this text' };
-    if (counts){
-      try { await applyAnswer(ctx, item, null, 'daily'); }
+    if (undone) await applyAnswer(ctx, undone, undone.as, 'none');
+    if (counts || settled === 'card'){
+      try { await applyAnswer(ctx, item, null, counts ? 'daily' : 'card'); }
       catch (err){ await setText(ctx, id, x => ({ ...x, status: 'pending', as: undefined })); throw err; }
     }
+    if (item.kind === 'foreign') return { stored: true, text: (await convertForeign(ctx, [item]))[0] || textView(item) };
     return { stored: true, text: textView(item) };
+  },
+  /* (internal, every minute) count waiting foreign payments at today's rate */
+  'POST /api/money-texts/convert': async ctx => {
+    const list = (await ctx.fs.get(SMS_KEY)).value || [];
+    const waiting = list.filter(x => x.kind === 'foreign' && x.currency && x.status === 'pending');
+    const bills = list.filter(x => x.status === 'skipped' && x.why === 'card bill payment' && /debited/i.test(x.text));
+    for (const x of bills){
+      const next = { ...x, kind: 'cardpay', status: 'logged', as: 'card' }; delete next.why;
+      let still = true;
+      await setText(ctx, x.id, cur => { still = cur.status === 'skipped'; return still ? next : cur; });
+      if (still) await applyAnswer(ctx, next, null, 'card');
+    }
+    return { converted: waiting.length ? await convertForeign(ctx, waiting) : [], card_bills: bills.length };
   },
   'GET /api/money-texts': async ctx => {
     const list = (await ctx.fs.get(SMS_KEY)).value || [], want = ctx.q('status') || 'pending';
@@ -615,13 +655,20 @@ const ROUTES = {
     const x = pickText(list, b);
     const was = x.status === 'logged' ? x.as : null;
     if (was === as) return { changed: 'nothing — it already counts that way', text: textView(x) };
-    const next = { ...x, status: 'logged', as };
+    let next = { ...x, status: 'logged', as };
+    if (x.currency && as !== 'none'){
+      // paid in another currency: counting it needs what it cost in LKR
+      const lkr = Number(String(b.lkr ?? '').replace(/,/g, ''));
+      if (!isFinite(lkr) || lkr <= 0) throw new Bad(`That was ${x.amount} ${x.currency} — say what it cost in LKR: "lkr": 1234.`, 400, { text: textView(x) });
+      next = { ...next, amount: Math.round(lkr * 100) / 100, paid: `${x.amount} ${x.currency}` };
+      delete next.currency;
+    }
     await setText(ctx, x.id, cur => {
       if (cur.status !== x.status || cur.as !== x.as) throw new Bad('That text was answered in the app a moment ago — look again.', 409);
       return next;
     });
-    await applyAnswer(ctx, x, was, as);
-    return { changed: `${textView(x).what}: ${as === 'none' ? 'not counted' : as === 'daily' ? 'daily spending' : as === 'big' ? 'big purchase' : 'income'}`, text: textView(next) };
+    await applyAnswer(ctx, x, was, as, next);
+    return { changed: `${textView(x).what}: ${({ none: 'not counted', daily: x.kind === 'reversal' ? 'taken off spending' : 'expense', card: 'credit-card payment', income: 'income' })[as]}`, text: textView(next) };
   },
 
   /* ---- safety: what changed, and taking it back ---- */
@@ -646,10 +693,40 @@ async function setText(ctx, id, fn){
     const y = fn(x); Object.keys(y).forEach(k => y[k] === undefined && delete y[k]); return y;
   }), { silent: true });
 }
-/** Take back what `x` counted as before (was), then count it as `as`. */
-async function applyAnswer(ctx, x, was, as){
+/* A card payment in another currency counts as daily spending at today's rate — approximate for an
+   older one, which is fine. Rates come from open.er-api.com (free, no key; only the currency code is
+   sent) and are kept for the day. If none can be had, the text keeps waiting and the cron tries again. */
+const rates = {};
+async function lkrPer(ctx, cur){
+  const k = `${cur}|${ctx.today}`;
+  if (rates[k]) return rates[k];
+  const res = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(cur)}`);
+  const d = await res.json().catch(() => ({}));
+  const r = d && d.rates && Number(d.rates.LKR);
+  if (!(r > 0)) throw new Error(`no ${cur}→LKR rate`);
+  return (rates[k] = r);
+}
+async function convertForeign(ctx, items){
+  const done = [];
+  for (const x of items){
+    let rate;
+    try { rate = await lkrPer(ctx, x.currency); } catch (err){ console.warn('rate', x.currency, err.message); continue; }
+    const next = { ...x, status: 'logged', as: 'daily', amount: Math.round(x.amount * rate * 100) / 100,
+                   paid: `${x.amount} ${x.currency}`, rate: Math.round(rate * 100) / 100 };
+    delete next.currency;
+    let still = true;
+    await setText(ctx, x.id, cur => { still = cur.status === 'pending' && !!cur.currency; return still ? next : cur; });
+    if (!still) continue;                                           // answered meanwhile
+    await applyAnswer(ctx, x, null, 'daily', next);
+    done.push(textView(next));
+  }
+  return done;
+}
+
+/** Take back what `x` counted as before (was), then count it — as it is now, `y` — as `as`. */
+async function applyAnswer(ctx, x, was, as, y = x){
   const monthOf = k => k.slice(0, 7);
-  for (const step of [...(was ? effects(x, was, -1, monthOf) : []), ...effects(x, as, 1, monthOf)])
+  for (const step of [...(was ? effects(x, was, -1, monthOf) : []), ...effects(y, as, 1, monthOf)])
     await change(ctx, step.key, step.what, step.fn, { silent: true });
 }
 /** A text by id, or by words / its amount — pending ones first; asks back when two fit. */
@@ -734,6 +811,6 @@ const HELP = [
   'GET  /api/notes · POST /api/note {text, color?} · PATCH /api/note {id|match, text?|append?, color?} · DELETE /api/note {id|match}',
   'GET  /api/deadlines?status=open|done|cancelled|all · POST /api/deadline {title, due, note?} · PATCH /api/deadline {id|match, status?, title?, due?, note?} · DELETE /api/deadline {id|match}',
   'GET  /api/mindmaps · GET /api/mindmap?match=… · POST /api/mindmap {title, branches, deadline?} · PATCH /api/mindmap {id|match, add?:{under?, items}, tick?, untick?, rename?:{box?, to}, remove?} · DELETE /api/mindmap {id|match}',
-  'GET  /api/money-texts?status=pending|logged|skipped|all — bank texts from the phone · POST /api/money-text {id|match, as: daily|big|income|none} — say what one was',
+  'GET  /api/money-texts?status=pending|logged|skipped|all — bank texts from the phone · POST /api/money-text {id|match, as: daily|income|card|none, lkr? (for a payment in another currency)} — say what one was (daily = an expense, card = a credit-card payment)',
   'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back (not bank texts: answer those again instead)',
 ];

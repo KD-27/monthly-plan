@@ -43,14 +43,24 @@ else, and works while the bridge is read-only. `src/money-texts.js` reads the te
 | Card purchase, online payment (HNB *SMS ALERT: PURCHASE / INTERNET*), any other debit | added to that day's spending |
 | ATM withdrawal | added to that day's spending, with the ATM fee |
 | Money in (*credited*) | waits: income, or not? |
-| A debit whose reason looks like a transfer | waits: spending, or a move to my own account? |
+| A debit whose reason looks like a transfer (MB:…, CEFT …) | waits: an expense, a credit-card payment, or my own money? |
+| Credit-card bill payment (*Credit Card Pmt* debit) | added to that month's Credit card line; the card's *Thank you for your payment* text is kept, not counted again |
+| SOLO wallet top-up, *reload*, *TRTR* (in or out) | my own money moving, never counted — the reload itself (*SOLO Bill Pmt./DIALOG*) counts as spending |
 | Something with an amount it can't place | waits: what was it? |
-| Credit-card bill payment, balance alerts | kept, never counted (the swipes were counted as they happened) |
+| A card payment in another currency (USD …) | added to spending at today's rate from open.er-api.com (only the currency code is sent); if no rate can be had it waits, and the every-minute job tries again — or answer with `"lkr"` |
+| A refund (*TRANSACTION REVERSAL*) | the payment it undoes (same amount and place, ≤ 30 days before — Uber refunds can come days late) stops counting; its *ECOM REV* credit is kept, not counted. One with no payment found waits: take it off spending, income, or not counted |
+| Any other same amount out and back in within a day | both marked as my own money moving |
+| A declined payment, a foreign-currency account (AUD …) | kept, never counted |
+| Balance alerts | kept, never counted |
 | One-time codes | dropped, never stored |
+
+Past texts can be brought in from a phone export (SMS Import / Export → `messages.ndjson`) by posting
+them to `/api/sms` oldest first, the same way the forwarder does — done on 4 Dec 2026 for 23 Nov onward.
 
 Every text is kept under `_sms` with card and account numbers cut to their last 4 digits; the same
 text twice (a retry) is kept once. A waiting text is answered in the app (🏦 → Texts) or by Instinct
-with `POST /api/money-text {id|match, as: daily|big|income|none}` (or the Notion inbox's "money text"
+with `POST /api/money-text {id|match, as: daily|income|card|none}` — an expense, income, a credit-card
+payment (mine, or one I paid for someone), or not counted; there is no big-purchase answer (or the Notion inbox's "money text"
 action); answering a counted one again moves it, taking the old amount back first. Bank-text changes
 stay out of `/api/undo` — they're corrected by answering again.
 
@@ -119,7 +129,7 @@ All take and return JSON; every request needs `Authorization: Bearer <API_SECRET
 | `GET/POST/PATCH/DELETE /api/note(s)` | `{text, color?}` · `{id\|match, text?\|append?}` |
 | `GET/POST/PATCH/DELETE /api/deadline(s)` | `{title, due, note?}` · `{id\|match, status?: done\|cancelled\|open, …}` · DELETE `{id\|match}` (a linked map keeps its boxes) |
 | `GET/POST/PATCH/DELETE /api/mindmap(s)` | `{title, branches, deadline?}` · `{id\|match, add?:{under?, items}, tick?, untick?, rename?, remove?}` |
-| `GET /api/money-texts?status=` · `POST /api/money-text` | bank texts (pending, logged, skipped, all) · `{id\|match, as: daily\|big\|income\|none}` |
+| `GET /api/money-texts?status=` · `POST /api/money-text` | bank texts (pending, logged, skipped, all) · `{id\|match, as: daily\|income\|card\|none}` |
 | `POST /api/sms` | the phone's bank texts — `SMS_KEY` only (see above) |
 | `GET /api/log` · `POST /api/undo` | recent changes · take the last one back (not bank texts) |
 

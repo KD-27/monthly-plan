@@ -22,7 +22,9 @@
    ============================================================ */
 export const SMS_KEY = '_sms';
 const KEEP = 300;                           // texts kept besides the pending ones
-const AS = ['daily', 'big', 'income', 'none'];
+// what a text can be counted as: spending, income, the credit-card bill, or nothing ('big' is only
+// read back from texts answered before 4 Dec 2026 — it is no longer offered)
+const AS = ['daily', 'income', 'card', 'none'];
 
 /* ---- reading one text ---- */
 const amountOf = s => s == null ? null : Math.round(Number(String(s).replace(/,/g, '')) * 100) / 100;
@@ -47,6 +49,10 @@ export const maskNumbers = t => String(t).replace(/\d[\d ]{6,}\d/g, run => {
 const isOneTimeCode = t => /\b(OTP|one[- ]time (pass(word|code)?|code)|verification code|passcode)\b[^.]{0,40}?\b\d{4,8}\b/i.test(t)
   || /\b\d{4,8}\b[^.]{0,30}\b(is your|as your)\b[^.]{0,30}\b(OTP|code|password)/i.test(t);
 
+/** Money moving between my own HNB account and SOLO (wallet top-ups, reloads, TRTR): not spending, not income.
+    What the reload buys is its own text (SOLO Bill Pmt./DIALOG …), counted as spending. */
+const OWN = /SOLO\s*Wallet|wallet\s*top-?up|^\s*re(load)?\s*$|\bTRTR\b/i;
+
 /** What a bank text says. kind: spend | atm | credit | transfer | unknown | skip (with why) | code */
 export function readText(raw){
   const t = String(raw || '').replace(/\r/g, '').trim();
@@ -54,10 +60,22 @@ export function readText(raw){
 
   // HNB — balance above / below the limit you set: nothing moved
   if (/preferred (upper|lower) limit/i.test(t)) return { kind: 'skip', why: 'balance alert', date: textDate(t) };
+  // a payment the bank refused: nothing moved
+  if (/\bdeclined\b/i.test(t)) return { kind: 'skip', why: 'declined payment', date: textDate(field(t, /Date\s*:\s*([\d./-]+)/i) || t) };
+  // a foreign-currency account ("AUD 679.00 credited …"): counted when it reaches the LKR account
+  const fx = t.match(/^\s*([A-Z]{3})\s*[\d,]+(?:\.\d+)?\s*(?:credited|debited)/);
+  if (fx && fx[1] !== 'LKR') return { kind: 'skip', why: `${fx[1]} account`, date: textDate(t) };
+
+  // HNB — a card or online payment given back ("TRANSACTION REVERSAL, Credit account:…, Location:UBER, LK, Amount:…")
+  if (/TRANSACTION\s+REVERSAL/i.test(t)){
+    const amount = amountOf(field(t, /Amount[^:]*:\s*([\d,]+(?:\.\d+)?)/i));
+    if (amount) return { kind: 'reversal', amount, place: tidyPlace(field(t, /Location\s*:\s*([^,]+(?:,\s*[A-Z]{2,3})?)/i)),
+                         date: textDate(field(t, /Date\s*:\s*([\d./-]+)/i) || t) };
+  }
 
   // HNB — card bill paid (from the account, and the card's own thank-you): the swipes were counted already
   if (/thank you for your payment/i.test(t) && /card/i.test(t))
-    return { kind: 'skip', why: 'card bill payment', amount: amountOf(field(t, /LKR\s*([\d,]+(?:\.\d+)?)/i)), date: textDate(t) };
+    return { kind: 'skip', why: 'card bill payment (counted from its debit text)', amount: amountOf(field(t, /LKR\s*([\d,]+(?:\.\d+)?)/i)), date: textDate(t) };
 
   // HNB — ATM e-receipt
   if (/ATM\s+Withdrawal/i.test(t)){
@@ -74,6 +92,9 @@ export function readText(raw){
     const place = tidyPlace(field(t, /Location\s*:\s*([^,]+(?:,\s*[A-Z]{2,3})?)/i));
     const date = textDate(field(t, /Date\s*:\s*([\d./-]+)/i) || t);
     const into = /credit\s*(account|a\/c)/i.test(t) || /REVERSAL|REFUND|CREDIT|DEPOSIT/.test(type);
+    // paid in another currency: the LKR amount isn't in the text, so it waits for one
+    const currency = field(t, /Amount[^:]*:\s*[\d,]+(?:\.\d+)?\s*([A-Z]{3})\b/) || 'LKR';
+    if (amount && currency !== 'LKR' && !into) return { kind: 'foreign', amount, currency, place, date, how: type.toLowerCase() };
     if (amount) return { kind: into ? 'credit' : 'spend', amount, place, date, how: type.toLowerCase() };
   }
 
@@ -82,12 +103,19 @@ export function readText(raw){
   if (debit){
     const reason = field(t, /Reason\s*:\s*(.+?)(?:\s+Bal\s*:|\s+Protect\b|$)/i) || '';
     const base = { amount: amountOf(debit[1]), date: textDate(t), place: reason ? maskNumbers(reason).slice(0, 60) : null };
-    if (/credit\s*card\s*p(a?y)?mt|card\s*payment|crd\s*pmt/i.test(reason)) return { kind: 'skip', why: 'card bill payment', ...base };
-    if (/\b(trf|transfer|fund|ceft|slips|own\s*a\/?c)\b/i.test(reason)) return { kind: 'transfer', ...base };
+    if (/credit\s*card\s*p(a?y)?mt|card\s*payment|crd\s*pmt/i.test(reason)) return { kind: 'cardpay', ...base };
+    if (OWN.test(reason)) return { kind: 'own', ...base };
+    // money sent rather than spent at a shop: to a person (MB:<note>), a wallet, a reload, own accounts
+    if (/\b(trf|transfer|fund|ceft|slips|own\s*a\/?c|trtr|reload|wallet\s*top-?up)\b/i.test(reason) || /^MB\s*:/i.test(reason))
+      return { kind: 'transfer', ...base };
     return { kind: 'spend', ...base };
   }
   // money in: "LKR … credited to Ac No …"
   const credit = t.match(/LKR\s*([\d,]+(?:\.\d+)?)\s*credited/i) || t.match(/credited[^.]*?LKR\s*([\d,]+(?:\.\d+)?)/i);
+  // a card payment given back (ECOM REV …): its TRANSACTION REVERSAL text is what takes it off
+  if (credit && /\b(ECOM\s*REV|REVERSAL)\b/i.test(t)) return { kind: 'skip', why: 'refund (its reversal text counts it)', amount: amountOf(credit[1]), date: textDate(t) };
+  if (credit && OWN.test(field(t, /Reason\s*:\s*(.+?)(?:\s+Bal\s*:|$)/i) || '')) return { kind: 'own', amount: amountOf(credit[1]), date: textDate(t),
+    place: maskNumbers(field(t, /Reason\s*:\s*(.+?)(?:\s+Bal\s*:|$)/i) || '').slice(0, 60) || null };
   if (credit) return { kind: 'credit', amount: amountOf(credit[1]), date: textDate(t), place: maskNumbers(field(t, /Reason\s*:\s*(.+?)(?:\s+Bal\s*:|$)/i) || '').slice(0, 60) || null };
 
   if (isOneTimeCode(t)) return { kind: 'code' };
@@ -119,23 +147,30 @@ export function readForwarded(raw, contentType = ''){
 }
 
 /* ---- the record and its effect on the log ---- */
-const KIND_WORDS = { spend: 'Spent', atm: 'ATM withdrawal', credit: 'Money in', transfer: 'Money out', unknown: 'Bank text', skip: 'No money' };
+const KIND_WORDS = { spend: 'Spent', atm: 'ATM withdrawal', credit: 'Money in', transfer: 'Money out', unknown: 'Bank text',
+                     skip: 'No money', foreign: 'Paid abroad', reversal: 'Refund', cardpay: 'Credit card bill', own: 'Own money' };
+/** In LKR — except a foreign payment not answered yet, which is still in its own currency (x.currency). */
 export const totalOf = x => Math.round(((x.amount || 0) + (x.fee || 0)) * 100) / 100;
 export function textTitle(x){
   const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : null;
   if (x.kind === 'skip') return x.why ? x.why[0].toUpperCase() + x.why.slice(1) : 'No money moved';
   if (x.kind === 'atm') return 'ATM withdrawal' + (x.place ? ' · ' + x.place : '');
-  return (how ? how + ' · ' : KIND_WORDS[x.kind] + (x.place ? ' · ' : '')) + (x.place || '');
+  if (x.kind === 'reversal') return 'Refund' + (x.place ? ' · ' + x.place : '');
+  return (how ? how + ' · ' : KIND_WORDS[x.kind] + (x.place ? ' · ' : '')) + (x.place || '') + (x.paid ? ` (${x.paid})` : '');
 }
 /** For Instinct: what to ask about a pending text, in words. */
 export function question(x){
   const lkr = 'LKR ' + Number(totalOf(x)).toLocaleString('en-US');
-  if (x.kind === 'credit') return `${lkr} came into the account on ${x.date}${x.place ? ` (${x.place})` : ''}. Is it income, or not (a transfer from your own account, a refund, a friend paying back)?`;
-  if (x.kind === 'transfer') return `${lkr} left the account on ${x.date}${x.place ? ` (${x.place})` : ''}. Was it spending, or a move to your own account?`;
-  return `A bank text on ${x.date} I couldn't read for sure (${lkr}): "${x.text.slice(0, 140)}". Was it daily spending, a big purchase, income, or nothing?`;
+  if (x.kind === 'foreign') return `${x.amount} ${x.currency} was paid${x.place ? ' at ' + x.place : ''} on ${x.date}. How much was it in LKR (see the bank app or statement), and was it daily spending or a big purchase? Answer with "lkr" and "as".`;
+  if (x.kind === 'reversal') return `${lkr} was given back${x.place ? ' by ' + x.place : ''} on ${x.date}, but I couldn't find the payment it undoes (refunds can come days late). Take it off spending ("daily"), count it as income, or not at all?`;
+  if (x.kind === 'credit') return `${lkr} came into the account on ${x.date}${x.place ? ` (${x.place})` : ''}. Is it income, or not counted (your own transfer, a refund, someone paying back)?`;
+  if (x.kind === 'transfer') return `${lkr} left the account on ${x.date}${x.place ? ` (${x.place})` : ''}. Was it an expense, a credit-card payment, or not counted (a move to your own account)?`;
+  return `A bank text on ${x.date} I couldn't read for sure (${lkr}): "${x.text.slice(0, 140)}". Was it an expense, income, a credit-card payment, or not counted?`;
 }
 export function textView(x){
-  return { id: x.id, date: x.date, what: textTitle(x), amount: x.amount ?? null, ...(x.fee ? { fee: x.fee } : {}), total: totalOf(x),
+  return { id: x.id, date: x.date, what: textTitle(x), amount: x.amount ?? null, ...(x.currency ? { currency: x.currency } : {}),
+           ...(x.paid ? { paid_abroad: x.paid } : {}), ...(x.reversed ? { refunded_on: x.reversed } : {}),
+           ...(x.fee ? { fee: x.fee } : {}), total: totalOf(x),
            kind: x.kind, status: x.status, ...(x.as ? { counted_as: x.as } : {}),
            ...(x.status === 'pending' ? { question: question(x) } : {}), text: x.text };
 }
@@ -143,6 +178,7 @@ export function textView(x){
 /** The changes to make for `x` counted as `as`, or taken back (`sign` −1). Returns [{key, fn, what}]. */
 export function effects(x, as, sign, monthOf){
   const amt = totalOf(x), k = x.date, note = (textTitle(x) || 'Bank').slice(0, 40);
+  if (x.kind === 'reversal' && as === 'daily') sign = -sign;           // a refund taken off spending
   if (as === 'daily') return [{ key: k, what: `money text ${sign > 0 ? '+' : '−'}${amt} spending ${k}`, fn: e => {
     e = e || { checks: {}, water: 0, sleep: null, money: 0, big: [], gym: false };
     e.money = Math.max(0, Math.round((e.money || 0) + sign * amt)); return e; } }];
@@ -152,6 +188,10 @@ export function effects(x, as, sign, monthOf){
     if (sign > 0) e.big.push({ amt: Math.round(amt), note, sms: x.id });
     else { const i = e.big.findIndex(b => b.sms === x.id); if (i >= 0) e.big.splice(i, 1); }
     return e; } }];
+  if (as === 'card') return [{ key: '_finance', what: `money text ${sign > 0 ? '+' : '−'}card ${k}`, fn: f => {
+    f = f || {}; const id = monthOf(k); const m = f[id] = { income: [], card: 0, ...(f[id] || {}) };
+    m.card = Math.max(0, Math.round((m.card || 0) + sign * amt));
+    return f; } }];
   if (as === 'income') return [{ key: '_finance', what: `money text ${sign > 0 ? '+' : '−'}income ${k}`, fn: f => {
     f = f || {}; const id = monthOf(k); const m = f[id] = { income: [], card: 0, ...(f[id] || {}) };
     m.income = [...(m.income || [])];
@@ -159,6 +199,25 @@ export function effects(x, as, sign, monthOf){
     else m.income = m.income.filter(i => i.sms !== x.id);
     return f; } }];
   return [];
+}
+
+/** The counted payment a refund undoes: same amount and place, up to 30 days before it, newest first. */
+export function reversedBy(list, rev){
+  const near = k => { const d = (Date.parse(rev.date) - Date.parse(k)) / 864e5; return d >= 0 && d <= 30; };
+  const place = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const rp = place(rev.place);
+  return list.find(x => (x.kind === 'spend' || x.kind === 'foreign') && x.status === 'logged' && (x.as === 'daily' || x.as === 'big')
+    && !x.reversed && Math.abs((x.amount || 0) - rev.amount) < 0.005 && near(x.date)
+    && (!rp || !place(x.place) || place(x.place).includes(rp) || rp.includes(place(x.place)))) || null;
+}
+
+/** Money out and the same money in within a day (a wallet top-up and its reload): a move between
+    my own accounts, not spending or income. The waiting half of such a pair, or null. */
+export function otherHalf(list, x){
+  const want = x.kind === 'credit' ? 'transfer' : x.kind === 'transfer' ? 'credit' : null;
+  if (!want) return null;
+  const days = k => Math.abs(Date.parse(x.date) - Date.parse(k)) / 864e5;
+  return list.find(y => y.kind === want && y.status === 'pending' && Math.abs((y.amount || 0) - (x.amount || 0)) < 0.005 && days(y.date) <= 1) || null;
 }
 
 /** Newest first; every pending one stays, the rest are trimmed to KEEP. */

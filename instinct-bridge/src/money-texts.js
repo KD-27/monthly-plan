@@ -167,12 +167,83 @@ export function question(x){
   if (x.kind === 'transfer') return `${lkr} left the account on ${x.date}${x.place ? ` (${x.place})` : ''}. Was it an expense, a credit-card payment, or not counted (a move to your own account)?`;
   return `A bank text on ${x.date} I couldn't read for sure (${lkr}): "${x.text.slice(0, 140)}". Was it an expense, income, a credit-card payment, or not counted?`;
 }
-export function textView(x){
+export function textView(x, cardLines){
+  if (!Array.isArray(cardLines)) cardLines = [];                  // also used as list.map(textView)
   return { id: x.id, date: x.date, what: textTitle(x), amount: x.amount ?? null, ...(x.currency ? { currency: x.currency } : {}),
            ...(x.paid ? { paid_abroad: x.paid } : {}), ...(x.reversed ? { refunded_on: x.reversed } : {}),
            ...(x.fee ? { fee: x.fee } : {}), total: totalOf(x),
            kind: x.kind, status: x.status, ...(x.as ? { counted_as: x.as } : {}),
+           ...(spends(x) ? catView(x, cardLines) : {}),
            ...(x.status === 'pending' ? { question: question(x) } : {}), text: x.text };
+}
+
+/* ---- spending categories: the app's (index.html SPEND_CATS / CAT_RULES / smsCat) — change both together ----
+   An expense text or a card statement line has one category: the one I gave it (x.cat), else one read
+   from the shop's name when it's plain, else an instalment's plan's. ATM cash is split instead
+   (x.split = [{amt, cat, note?}]): the fee is Other, and what isn't split yet waits as "cash not yet split". */
+export const SPEND_CATS = [
+  { id: 'food', label: 'Food' }, { id: 'transport', label: 'Transport' }, { id: 'groceries', label: 'Groceries' },
+  { id: 'bills', label: 'Bills & reloads' }, { id: 'subs', label: 'Subscriptions' }, { id: 'shopping', label: 'Shopping' },
+  { id: 'gifts', label: 'Gifts' }, { id: 'other', label: 'Other' },
+];
+export const CAT_LABEL = Object.fromEntries(SPEND_CATS.map(c => [c.id, c.label]));
+const CAT_RULES = [
+  ['other',     /\bfee\b|\bfees\b|interest charge|late payment|stamp duty|\bcess\b/i],
+  ['food',      /\buber\s*eats\b|pickme\s*food|restaurant/i],
+  ['transport', /\buber\b|pickme|kangaroo cabs|\btaxi\b|ceypetco|lanka ioc|filling station|fuel|petrol|parking|expressway|railway/i],
+  ['subs',      /netflix|spotify|youtube|google|apple\.com|icloud|cloudflare|openai|chatgpt|anthropic|claude\.ai|microsoft|github|adobe|canva|notion/i],
+  ['bills',     /dialog|mobitel|hutch|airtel|\bslt\b|\bceb\b|electricity|water board|nwsdb|solo bill pmt|bill pmt/i],
+  ['groceries', /keells|cargills|food\s*city|arpico|glomark|\bspar\b|laughs|supermarket|sathosa/i],
+  ['gifts',     /flower|florist|bouquet|\bgift/i],
+  ['shopping',  /daraz|amazon|aliexpress|temu|\bodel\b|cool planet|fashion|clothing|no\s*limit|abans|singer|softlogic/i],
+  ['food',      /restaurant|\bcaf[eé]\b|coffee|bakery|bakers|bake\s*(mart|house|shop)|biri?yani|\bp\s*&\s*s\b|milk\s*bar|kfc|pizza|burger|mcdonald|subway|kottu|food\s*court|bistro|juice|tea\s*shop|pastry|\bcake|domino|perera & sons|barista|\bjava\b|eatery|hotel/i],
+];
+export const autoCat = x => { const t = String(x.place || ''); for (const [c, re] of CAT_RULES) if (re.test(t)) return c; return null; };
+const planOf = x => (String(x.note || '').match(/^Instalment \d+\/\d+ · (.+)$/) || [])[1];
+/** An instalment takes the tag of the same plan's latest tagged line. */
+export function planCat(x, cardLines){
+  const p = planOf(x); if (!p) return null;
+  const y = cardLines.filter(l => l.cat && l.id !== x.id && planOf(l) === p).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+  return y ? y.cat : null;
+}
+export const catOf = (x, cardLines = []) => x.cat || autoCat(x) || planCat(x, cardLines);
+/** Counted as an expense (what the Spending tab adds up). */
+export const spends = x => x.status === 'logged' && x.as === 'daily' && !x.reversed;
+export const isCash = x => x.kind === 'atm';
+export const isSplit = x => isCash(x) && Array.isArray(x.split) && x.split.length > 0;
+export const cashLeft = x => Math.round(((x.amount || 0) - (x.split || []).reduce((s, q) => s + (q.amt || 0), 0)) * 100) / 100;
+/** Still needs a category: an expense with none, ATM cash with some not split, a card line with none. */
+export const needsTag = (x, cardLines = []) => x.status ? spends(x) && (isCash(x) ? !isSplit(x) || cashLeft(x) > 0 : !catOf(x, cardLines)) : !catOf(x, cardLines);
+
+const CAT_WORDS = { food: /^(food|eat|eating|meal|meals|lunch|dinner|breakfast|snack|snacks|restaurant|takeaway)$/, transport: /^(transport|travel|taxi|cab|bus|train|tuk|tuk-tuk|tuktuk|uber|pickme|fuel|petrol)$/,
+  groceries: /^(grocery|groceries|vegetables|veg|market|supermarket)$/, bills: /^(bill|bills|bills & reloads|bills and reloads|reload|reloads|utilities|phone)$/,
+  subs: /^(sub|subs|subscription|subscriptions)$/, shopping: /^(shop|shopping|clothes)$/, gifts: /^(gift|gifts|present|presents)$/, other: /^(other|others|misc)$/ };
+/** A category from words: its id, its label or a plain synonym; '' / none / auto clears it. Throws with the options. */
+export function readCat(s){
+  const t = String(s ?? '').toLowerCase().trim();
+  if (['', 'none', 'auto', 'clear', 'untag'].includes(t)) return null;
+  const hit = SPEND_CATS.find(c => c.id === t || c.label.toLowerCase() === t) || SPEND_CATS.find(c => CAT_WORDS[c.id].test(t));
+  if (!hit) { const e = new Error(`"${s}" isn't a spending category. Use one of: ${SPEND_CATS.map(c => c.label).join(', ')}.`); e.options = SPEND_CATS.map(c => c.id); throw e; }
+  return hit.id;
+}
+/** What an expense text or card line counts under, for reading back. */
+export function catView(x, cardLines = []){
+  if (isCash(x)){
+    const left = cashLeft(x);
+    return { cash: { parts: (x.split || []).map(q => ({ amount: q.amt, category: CAT_LABEL[q.cat] || q.cat, ...(q.note ? { note: q.note } : {}) })),
+      ...(x.fee ? { fee: x.fee, fee_category: 'Other' } : {}), left_to_split: left } };
+  }
+  const c = catOf(x, cardLines);
+  return { category: c ? CAT_LABEL[c] : null, ...(c ? { category_by: x.cat ? 'you' : planCat(x, cardLines) && !autoCat(x) ? 'plan' : 'shop name' } : {}),
+           ...(x.note ? { note: x.note } : {}) };
+}
+/** ATM cash: a new part — amt (none, or more than is left: all the rest) went on cat. The parts replace any one tag. */
+export function splitAdd(x, amt, cat, note){
+  const left = cashLeft(x), a = amt > 0 ? Math.min(Math.round(amt * 100) / 100, left) : left;
+  if (!(a > 0)) return null;
+  const y = { ...x, split: [...(Array.isArray(x.split) ? x.split : []), { amt: a, cat, ...(note ? { note: String(note).slice(0, 40) } : {}) }] };
+  delete y.cat;
+  return { x: y, amt: a };
 }
 
 /** Money in from the 25th on (the salary) is for the next month: a date in the month an income dated `k`

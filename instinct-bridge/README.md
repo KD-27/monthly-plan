@@ -64,6 +64,22 @@ payment (mine, or one I paid for someone), or not counted; there is no big-purch
 action); answering a counted one again moves it, taking the old amount back first. Bank-text changes
 stay out of `/api/undo` — they're corrected by answering again.
 
+**Spending categories.** The app's eight (Food, Transport, Groceries, Bills & reloads, Subscriptions,
+Shopping, Gifts, Other) and its rules for reading one from the shop's name are copied in
+`money-texts.js` (`SPEND_CATS`, `CAT_RULES`) — change both together. Instinct tags an expense — a
+bank text counted as one, or a card statement line — with `POST /api/spending-tag {id|match, date?,
+category, note?}` (a category's name, id or a plain word for it: "clothes" is Shopping; "none" takes the
+tag off). ATM cash is split instead, as in the app: `POST /api/cash-split {id|match?, parts:[{amount?,
+category, note?}], remove?}` adds parts to the withdrawal's `split`; a part with no amount, or more
+than is left, takes all that's left; the fee counts under Other by itself; with no `id`/`match` it
+picks the one withdrawal with cash left, and asks back when there are more. `remove` takes a part
+off (its number, words from it, or `all`). Tagging an ATM withdrawal puts all that's left under the
+one category. `GET /api/money-texts?status=to_tag` lists what still needs a category. Texts read back
+with `category` (and who gave it: you, the shop name, or an instalment's plan) or, for ATM cash,
+`cash` with its parts and `left_to_split`. None of it changes day spending, and like answers it
+stays out of `/api/undo`. In the Notion inbox these are the Actions "spending tag" and "split cash";
+the bridge adds any Action option the column lacks on its first run.
+
 **Setup**
 
 1. `npx wrangler secret put SMS_KEY` (a long random string, different from `API_SECRET_KEY`), then
@@ -129,7 +145,8 @@ All take and return JSON; every request needs `Authorization: Bearer <API_SECRET
 | `GET/POST/PATCH/DELETE /api/note(s)` | `{text, color?}` · `{id\|match, text?\|append?}` |
 | `GET/POST/PATCH/DELETE /api/deadline(s)` | `{title, due, note?}` · `{id\|match, status?: done\|cancelled\|open, …}` · DELETE `{id\|match}` (a linked map keeps its boxes) |
 | `GET/POST/PATCH/DELETE /api/mindmap(s)` | `{title, branches, deadline?}` · `{id\|match, add?:{under?, items}, tick?, untick?, rename?, remove?}` |
-| `GET /api/money-texts?status=` · `POST /api/money-text` | bank texts (pending, logged, skipped, all) · `{id\|match, as: daily\|income\|card\|none}` |
+| `GET /api/money-texts?status=` · `POST /api/money-text` | bank texts (pending, logged, skipped, all, to_tag) · `{id\|match, as: daily\|income\|card\|none}` |
+| `POST /api/spending-tag` · `POST /api/cash-split` | an expense's category `{id\|match, date?, category, note?}` · ATM cash `{id\|match?, parts:[{amount?, category, note?}], remove?}` |
 | `POST /api/sms` | the phone's bank texts — `SMS_KEY` only (see above) |
 | `GET /api/log` · `POST /api/undo` | recent changes · take the last one back (not bank texts) |
 

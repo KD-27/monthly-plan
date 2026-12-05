@@ -5,7 +5,7 @@
    change as a row in a Notion database ("Monthly Plan inbox"):
      Request (title)   what was asked, in words — "water +500, gym done"
      Action  (select)  day · note · edit note · delete note · deadline · edit deadline · delete deadline
-                       · mind map · edit mind map · delete mind map · money text · undo
+                       · mind map · edit mind map · delete mind map · money text · spending tag · split cash · undo
      Body    (text)    the JSON the matching API endpoint takes
      Status  (select)  empty or New → Working → Done / Failed   (set by the bridge)
      Result  (text)    what happened, for Instinct to read back
@@ -24,6 +24,8 @@ const ACTIONS = {
   'deadline': ['POST', '/api/deadline'], 'edit deadline': ['PATCH', '/api/deadline'], 'delete deadline': ['DELETE', '/api/deadline'],
   'mind map': ['POST', '/api/mindmap'], 'edit mind map': ['PATCH', '/api/mindmap'], 'delete mind map': ['DELETE', '/api/mindmap'],
   'money text': ['POST', '/api/money-text'],                       // answer a bank text: {id|match, as}
+  'spending tag': ['POST', '/api/spending-tag'],                   // an expense's category: {id|match, category, note?}
+  'split cash': ['POST', '/api/cash-split'],                       // ATM cash: {id|match?, parts:[{amount?, category, note?}], remove?}
   'undo': ['POST', '/api/undo'],
 };
 export const INBOX_ACTIONS = Object.keys(ACTIONS);
@@ -65,9 +67,24 @@ function said(action, r){
   return '✓ Done';
 }
 
+/** Once per Worker instance: add any action the Action column doesn't offer yet (the ones there are kept). */
+let optionsChecked = false;
+async function offerActions(env){
+  if (optionsChecked) return;
+  const db = await notion(env, 'GET', `/databases/${env.NOTION_DATABASE_ID}`);
+  const col = db.properties && db.properties.Action;
+  if (!col || col.type !== 'select') { optionsChecked = true; return; }
+  const have = (col.select.options || []).map(o => o.name.toLowerCase());
+  const missing = INBOX_ACTIONS.filter(a => !have.includes(a));
+  if (missing.length) await notion(env, 'PATCH', `/databases/${env.NOTION_DATABASE_ID}`, { properties: { Action: { select: {
+    options: [...col.select.options.map(o => ({ id: o.id, name: o.name, color: o.color })), ...missing.map(name => ({ name }))] } } } });
+  optionsChecked = true;
+}
+
 /** Apply the inbox's new rows, oldest first. `handle` is the Worker's own request handler. */
 export async function runInbox(env, handle){
   if (!env.NOTION_TOKEN || !env.NOTION_DATABASE_ID) return { skipped: 'no Notion inbox set up' };
+  try { await offerActions(env); } catch (err){ console.warn('Action options', err.message); }
   const q = await notion(env, 'POST', `/databases/${env.NOTION_DATABASE_ID}/query`, {
     filter: { or: [{ property: 'Status', select: { is_empty: true } }, { property: 'Status', select: { equals: 'New' } }] },
     sorts: [{ timestamp: 'created_time', direction: 'ascending' }], page_size: 20,

@@ -24,7 +24,8 @@
    SMS Forwarder app; it opens that one address and nothing else (money-texts.js).
    ============================================================ */
 import { runInbox } from './notion-inbox.js';
-import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, reversedBy, otherHalf, ANSWERS } from './money-texts.js';
+import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, reversedBy, otherHalf, ANSWERS,
+         SPEND_CATS, CAT_LABEL, readCat, catOf, catView, spends, isCash, cashLeft, needsTag, splitAdd } from './money-texts.js';
 
 /* ---- the app's fixed rules (index.html → CONFIG / SCORING) ---- */
 const WATER_TARGET_ML = 3000;
@@ -644,8 +645,57 @@ const ROUTES = {
   },
   'GET /api/money-texts': async ctx => {
     const list = (await ctx.fs.get(SMS_KEY)).value || [], want = ctx.q('status') || 'pending';
+    const lines = cardLinesAll((await ctx.fs.get('_finance')).value);
+    if (want === 'to_tag') return { categories: SPEND_CATS.map(c => c.label),
+      money_texts: list.filter(x => needsTag(x, lines)).slice(0, 30).map(x => textView(x, lines)),
+      card_lines: lines.filter(x => needsTag(x, lines)).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 30).map(x => cardLineView(x, lines)) };
     const shown = want === 'all' ? list.slice(0, 40) : list.filter(x => x.status === want);
-    return { pending: list.filter(x => x.status === 'pending').length, money_texts: shown.map(textView) };
+    return { pending: list.filter(x => x.status === 'pending').length, money_texts: shown.map(x => textView(x, lines)) };
+  },
+  /* the category of an expense: a bank text counted as one, or a card statement line. ATM cash is split
+     instead — tagging it puts all that's left under the one category (as tapping a category does in the app) */
+  'POST /api/spending-tag': async ctx => {
+    const b = ctx.body;
+    let cat; try { cat = readCat(b.category ?? b.cat); } catch (e){ throw new Bad(e.message, 400, { categories: SPEND_CATS.map(c => c.label) }); }
+    const texts = (await ctx.fs.get(SMS_KEY)).value || [], lines = cardLinesAll((await ctx.fs.get('_finance')).value);
+    const x = pickSpend(texts.filter(spends), lines, b);
+    const note = b.note == null ? undefined : String(b.note).trim().slice(0, 60);
+    if (x.status && isCash(x)){
+      if (!cat) throw new Bad('ATM cash is split, not tagged — to take a part off, use the cash split with "remove".');
+      return cashSplit(ctx, x, [{ category: cat, note }], null);
+    }
+    const set = y => { y = { ...y }; if (cat) y.cat = cat; else delete y.cat; if (note !== undefined){ if (note) y.note = note; else delete y.note; } return y; };
+    if (x.status){
+      let now; await setText(ctx, x.id, cur => (now = set(cur)));
+      return { changed: `${textView(x).what} · ${x.date}: ${cat ? CAT_LABEL[cat] : 'tag taken off'}`, text: textView(now, lines) };
+    }
+    let now;
+    await change(ctx, '_finance', 'spending tag', f => {
+      for (const m of Object.values(f || {})) if (m && Array.isArray(m.cardLines)) m.cardLines = m.cardLines.map(l => l.id === x.id ? (now = set(l)) : l);
+      if (!now) throw new Bad('That card line was removed in the app a moment ago.', 409);
+      return f;
+    }, { silent: true });
+    return { changed: `card line ${x.place} · ${x.date}: ${cat ? CAT_LABEL[cat] : 'tag taken off'}`, text: cardLineView(now, cardLinesAll((await ctx.fs.get('_finance')).value)) };
+  },
+  /* ATM cash, split as it gets spent: parts [{amount?, category, note?}] — a part with no amount takes all
+     that's left. "remove": a part's number (1 = the first), words of its note/category, or "all". */
+  'POST /api/cash-split': async ctx => {
+    const b = ctx.body;
+    const parts = b.parts != null ? [].concat(b.parts) : (b.category ?? b.cat) != null ? [{ amount: b.amount_spent ?? b.part_amount, category: b.category ?? b.cat, note: b.note }] : [];
+    if (!parts.length && b.remove == null) throw new Bad('Say how it was spent — "parts": [{"amount": 1000, "category": "groceries", "note": "vegetables"}] — or what to "remove".');
+    let cats; try { cats = parts.map(p => ({ ...p, category: readCat(p.category ?? p.cat) })); } catch (e){ throw new Bad(e.message, 400, { categories: SPEND_CATS.map(c => c.label) }); }
+    if (cats.some(p => !p.category)) throw new Bad('Every part needs a category.', 400, { categories: SPEND_CATS.map(c => c.label) });
+    const list = ((await ctx.fs.get(SMS_KEY)).value || []).filter(x => isCash(x) && spends(x));
+    let x;
+    if (b.id || b.match != null || b.amount != null) x = pickText(list, b);
+    else {
+      // no withdrawal named: the one with cash still to split, if there's only one
+      const open = list.filter(y => cashLeft(y) > 0 && b.remove == null || b.remove != null && Array.isArray(y.split) && y.split.length);
+      if (open.length !== 1) throw new Bad(open.length ? 'More than one ATM withdrawal has cash to split — which one?' : 'No ATM withdrawal has cash left to split.', open.length ? 409 : 404,
+        { options: (open.length ? open : list).slice(0, 8).map(y => ({ id: y.id, text: `${y.date} ${textView(y).what} · ${textView(y).total} (${cashLeft(y)} left)` })) });
+      x = open[0];
+    }
+    return cashSplit(ctx, x, cats, b.remove ?? null);
   },
   /* answer a pending text, or change what a logged one counted as: daily | big | income | none */
   'POST /api/money-text': async ctx => {
@@ -729,6 +779,58 @@ async function applyAnswer(ctx, x, was, as, y = x){
   for (const step of [...(was ? effects(x, was, -1, monthOf) : []), ...effects(y, as, 1, monthOf)])
     await change(ctx, step.key, step.what, step.fn, { silent: true });
 }
+/* ---- spending categories: helpers ---- */
+const cardLinesAll = f => Object.values(f || {}).flatMap(m => m && Array.isArray(m.cardLines) ? m.cardLines : []);
+function cardLineView(x, lines){
+  return { id: x.id, date: x.date, what: 'Card statement · ' + x.place, amount: x.amount, ...catView(x, lines) };
+}
+/** An expense to tag — a bank text counted as one, or a card line — by id, or words / its amount; untagged ones first. */
+function pickSpend(texts, lines, by){
+  const all = [...texts, ...lines];
+  if (by.id){ const x = all.find(i => i.id === by.id); if (x) return x; throw new Bad(`No expense with id ${by.id}.`, 404); }
+  const m = String(by.match ?? by.amount ?? '').toLowerCase().trim();
+  if (!m) throw new Bad('Say which expense — give "id", or "match" (words from it, or its amount).');
+  const n = Number(m.replace(/,/g, '')), day = /^\d{4}-\d{2}-\d{2}$/.test(String(by.date || '')) ? by.date : null;
+  const words = x => (x.status ? `${textView(x).what} ${x.text}` : `${x.place} ${x.note || ''}`).toLowerCase();
+  const fits = x => (!day || x.date === day) && ((isFinite(n) && n > 0 && (Math.round(Math.abs(x.amount || 0)) === Math.round(n) || Math.round((x.amount || 0) + (x.fee || 0)) === Math.round(n)))
+    || words(x).includes(m));
+  const hits = all.filter(fits), open = hits.filter(x => needsTag(x, lines));
+  const pool = open.length ? open : hits;
+  const say = x => ({ id: x.id, text: `${x.date} ${x.status ? textView(x).what : 'Card · ' + x.place} · ${x.status ? textView(x).total : x.amount}` });
+  if (pool.length === 1) return pool[0];
+  if (!pool.length) throw new Bad(`No expense matches "${m}".`, 404, { options: all.filter(x => needsTag(x, lines)).slice(0, 10).map(say) });
+  throw new Bad(`More than one expense matches "${m}" — which one?`, 409, { options: pool.slice(0, 8).map(say) });
+}
+/** Add parts to an ATM withdrawal's split (or take some off), the same way the app does. */
+async function cashSplit(ctx, x, parts, remove){
+  let now, added = [], gone = [];
+  await setText(ctx, x.id, cur => {
+    let y = { ...cur }; added = []; gone = [];
+    if (remove != null){
+      const sp = Array.isArray(y.split) ? [...y.split] : [];
+      const r = String(remove).toLowerCase().trim(), i = Number(r);
+      const idx = r === 'all' ? sp.map((_, j) => j) : Number.isInteger(i) && i >= 1 && i <= sp.length ? [i - 1]
+        : sp.map((q, j) => `${q.note || ''} ${CAT_LABEL[q.cat] || q.cat}`.toLowerCase().includes(r) ? j : -1).filter(j => j >= 0);
+      if (idx.length !== 1 && r !== 'all') throw new Bad(idx.length ? `More than one part matches "${remove}" — give its number.` : `No part matches "${remove}".`, idx.length ? 409 : 404,
+        { parts: sp.map((q, j) => `${j + 1}. ${CAT_LABEL[q.cat]}${q.note ? ' · ' + q.note : ''} · ${q.amt}`) });
+      gone = idx.map(j => sp[j]);
+      y.split = sp.filter((_, j) => !idx.includes(j));
+      if (!y.split.length) delete y.split;
+    }
+    for (const p of parts){
+      const amt = p.amount == null || p.amount === '' ? 0 : Number(String(p.amount).replace(/,/g, ''));
+      if (!isFinite(amt) || amt < 0) throw new Bad(`"${p.amount}" isn't an amount.`);
+      const r = splitAdd(y, amt, p.category, p.note);
+      if (!r) throw new Bad(`All of the ${textView(x).total} is split already${added.length ? ' (after the parts before it)' : ''}.`, 409, { text: textView(y) });
+      y = r.x; added.push(`${r.amt} ${CAT_LABEL[p.category]}${p.note ? ' (' + String(p.note).slice(0, 40) + ')' : ''}`);
+    }
+    return (now = y);
+  });
+  const left = cashLeft(now);
+  const did = [...gone.map(q => `took off ${q.amt} ${CAT_LABEL[q.cat]}`), ...added];
+  return { changed: `${textView(x).what} · ${x.date}: ${did.join(', ')} — ${left > 0 ? left + ' left to split' : 'all of it split'}${now.fee ? `, the ${now.fee} fee under Other` : ''}`, text: textView(now) };
+}
+
 /** A text by id, or by words / its amount — pending ones first; asks back when two fit. */
 function pickText(list, by){
   if (by.id){ const x = list.find(i => i.id === by.id); if (x) return x; throw new Bad(`No bank text with id ${by.id}.`, 404); }
@@ -812,5 +914,7 @@ const HELP = [
   'GET  /api/deadlines?status=open|done|cancelled|all · POST /api/deadline {title, due, note?} · PATCH /api/deadline {id|match, status?, title?, due?, note?} · DELETE /api/deadline {id|match}',
   'GET  /api/mindmaps · GET /api/mindmap?match=… · POST /api/mindmap {title, branches, deadline?} · PATCH /api/mindmap {id|match, add?:{under?, items}, tick?, untick?, rename?:{box?, to}, remove?} · DELETE /api/mindmap {id|match}',
   'GET  /api/money-texts?status=pending|logged|skipped|all — bank texts from the phone · POST /api/money-text {id|match, as: daily|income|card|none, lkr? (for a payment in another currency)} — say what one was (daily = an expense, card = a credit-card payment)',
+  'GET  /api/money-texts?status=to_tag — expenses with no category yet (bank texts, ATM cash not split, card statement lines) · POST /api/spending-tag {id|match, date?, category, note?} — Food, Transport, Groceries, Bills & reloads, Subscriptions, Shopping, Gifts, Other ("none" takes it off)',
+  'POST /api/cash-split {id|match?, parts:[{amount?, category, note?}], remove?: n|words|"all"} — ATM cash as it gets spent; a part with no amount takes all that is left; the ATM fee is Other by itself',
   'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back (not bank texts: answer those again instead)',
 ];

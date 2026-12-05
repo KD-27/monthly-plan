@@ -296,6 +296,20 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .cat-row b{ flex:none; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
 .cat-row .pc{ flex:none; width:34px; text-align:right; color:var(--ink-3); font-size:11px; font-variant-numeric:tabular-nums; }
 .sw-none{ background:var(--ink-3); } .sw-hand{ background:var(--line-2); }
+.sw-cash{ background:repeating-linear-gradient(45deg, var(--ink-3) 0 2px, transparent 2px 4px); }
+.sms-cat i.sw-cash{ width:8px; height:8px; border-radius:2px; display:inline-block; }
+.cash{ margin-top:8px; }
+.cash-parts{ display:flex; flex-direction:column; gap:2px; padding:6px 8px; border-radius:var(--r-sm); background:var(--surface); border:1px solid var(--line); }
+.cash-part{ display:flex; align-items:center; gap:7px; font-size:12px; color:var(--ink-2); min-height:22px; }
+.cash-part i{ width:8px; height:8px; border-radius:2px; flex:none; }
+.cash-part span{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cash-part b{ font-variant-numeric:tabular-nums; color:var(--ink); font-weight:600; }
+.cash-part.fee b{ margin-right:22px; color:var(--ink-2); font-weight:500; }
+.cash-del{ width:18px; flex:none; border:0; background:none; color:var(--ink-3); cursor:pointer; font-size:11px; padding:2px 0; }
+.cash-del:hover{ color:var(--bad); }
+.cash-add{ display:flex; gap:6px; margin-top:7px; }
+.cash-add .cash-note{ flex:1; margin-top:0; min-width:0; }
+.cash-help{ margin-top:5px; }
 .sms-cats{ display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; }
 .sms-cats .chip{ padding:4px 10px; font-size:11.5px; display:inline-flex; align-items:center; gap:5px; }
 .sms-cats .chip i{ width:8px; height:8px; border-radius:2px; flex:none; }
@@ -2243,6 +2257,27 @@ function removeCardLine(id){
   for (const f of Object.values(DB[FIN_KEY] || {})) if (f && Array.isArray(f.cardLines)) f.cardLines = f.cardLines.filter(x => x.id !== id);
   save();
 }
+/* ATM cash: split into parts as it gets spent — x.split = [{amt, cat, note?}] on the withdrawal's text.
+   The fee is Other ("ATM fee"); what isn't split yet is "Cash not yet split" and waits under To tag.
+   Before the first part, a withdrawal counts whole under its one tag, as any text does. */
+const isCash = x => x.kind === 'atm';
+const isSplit = x => isCash(x) && Array.isArray(x.split) && x.split.length > 0;
+const cashLeft = x => Math.round(((x.amount || 0) - (x.split || []).reduce((s, q) => s + (q.amt || 0), 0)) * 100) / 100;
+/** Add a part: amt (none, or more than is left: all the rest) went on cat. */
+function cashSplitAdd(id, amt, cat, note){
+  const x = smsAll().find(t => t.id === id); if (!x || !isCash(x)) return;
+  const left = cashLeft(x), a = amt > 0 ? Math.min(Math.round(amt * 100) / 100, left) : left;
+  if (!(a > 0)) return;
+  x.split = [...(Array.isArray(x.split) ? x.split : []), { amt: a, cat, ...(note ? { note: String(note).slice(0, 40) } : {}) }];
+  delete x.cat;                                        // the parts replace the one tag
+  save();
+}
+function cashSplitDel(id, i){
+  const x = smsAll().find(t => t.id === id); if (!x || !Array.isArray(x.split)) return;
+  x.split.splice(i, 1);
+  if (!x.split.length) delete x.split;
+  save();
+}
 function smsTag(id, cat){
   const x = spendItem(id); if (!x) return;
   if (cat) x.cat = cat; else delete x.cat;
@@ -2257,20 +2292,25 @@ function smsDescribe(id, text){
 /** The month 'YYYY-MM' by category: [{id, label, v, color, n}] largest first, plus untagged and typed-in;
     withCard adds the card statement's lines (the Spending tab — not the Statement, which counts the bill). */
 function spendByCat(id, withCard = false){
-  const by = {}, untagged = { v: 0, n: 0 };
+  const by = {}, untagged = { v: 0, n: 0 }, cash = { v: 0, n: 0 };
   let fromTexts = 0;
   const add = (v, c) => { if (c){ by[c] = by[c] || { v: 0, n: 0 }; by[c].v += v; by[c].n++; } else { untagged.v += v; untagged.n++; } };
   for (const x of smsAll()){
     if (!smsSpends(x) || !x.date || spendMonthOf(x.date) !== id) continue;
     const v = smsSpent(x);
     fromTexts += v;
-    add(v, smsCat(x));
+    if (isSplit(x)){
+      for (const q of x.split) add(q.amt, q.cat);
+      if (x.fee) add(x.fee, 'other');
+      const l = cashLeft(x); if (l > 0){ cash.v += l; cash.n++; }
+    } else add(v, smsCat(x));
   }
   if (withCard) for (const x of cardLinesIn(id)) add(x.amount, smsCat(x));
   let month = 0;
   for (const k of spendDays(id)) month += (DB[k] && DB[k].money) || 0;
   const rows = SPEND_CATS.filter(c => by[c.id] && by[c.id].v > 0).map(c => ({ id: c.id, label: c.label, v: by[c.id].v, n: by[c.id].n, color: CAT_COLOR[c.id] }));
   if (untagged.v > 0) rows.push({ id: 'none', label: 'Not tagged yet', v: untagged.v, n: untagged.n, cls: 'sw-none' });
+  if (cash.v > 0) rows.push({ id: 'cash', label: 'Cash not yet split', v: cash.v, n: cash.n, cls: 'sw-cash' });
   const hand = Math.round(month - fromTexts);
   if (hand > 0) rows.push({ id: 'hand', label: 'Typed in by hand', v: hand, n: 0, cls: 'sw-hand' });
   const total = rows.reduce((a, r) => a + r.v, 0);
@@ -2741,6 +2781,8 @@ function seedDemo(){
     { id:'demo1', date:k1, kind:'atm', amount:5000, fee:30, place:'Moratuwa', status:'logged', as:'daily', from:'HNB',
       text:'HNB ATM Withdrawal e-Receipt\nAmt(Approx.):  5000.00 LKR\nTxn Fee: 30.00LKR\nLocation: Moratuwa, LKA' },
   ];
+  // the ATM cash, part split
+  cashSplitAdd('demo1', 1200, 'food', 'Lunch and tea'); cashSplitAdd('demo1', 800, 'transport', 'Tuk-tuk');
   save();
 }
 
@@ -3489,7 +3531,8 @@ function renderTexts(){
   const all = smsAll(), wait = all.filter(x => x.status === 'pending');
   const seen = all.filter(x => x.status !== 'pending' && x.date && spendMonthOf(x.date) === id);   // every text this month, counted or not
   const cardLines = cardLinesIn(id).slice().sort((a, b) => a.date < b.date ? -1 : 1);
-  const untagged = [...seen.filter(x => smsSpends(x) && !smsCat(x)), ...cardLines.filter(x => !smsCat(x))];
+  const needsTag = x => smsSpends(x) && (isSplit(x) ? cashLeft(x) > 0 : !smsCat(x));   // split cash: until all of it is
+  const untagged = [...seen.filter(needsTag), ...cardLines.filter(x => !smsCat(x))];
   const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)}`;
   const ask = x => x.kind === 'credit' ? 'Came in — income, or not (your own transfer, a refund, someone paying back)?'
                  : x.kind === 'transfer' ? 'Left the account — an expense, a card payment, or your own money?'
@@ -3505,7 +3548,23 @@ function renderTexts(){
   const sum = x => x.currency ? `${x.amount} ${x.currency}` : (x.kind === 'credit' || x.kind === 'reversal' ? '+ ' : '') + LKR(smsTotal(x));
   const catChips = x => `<div class="sms-cats">${SPEND_CATS.map(c =>
       `<button type="button" class="chip ${smsCat(x) === c.id ? 'on' : ''}" data-id="${x.id}" data-cat="${c.id}"><i style="background:${CAT_COLOR[c.id]}"></i>${c.label}</button>`).join('')}</div>`;
-  const catTag = x => { const c = smsSpends(x) && smsCat(x); return c ? `<span class="sms-cat" title="${x.cat ? 'Tagged by you' : 'Tagged from the name'}"><i style="background:${CAT_COLOR[c]}"></i>${CAT_LABEL[c]}</span>` : ''; };
+  const cashEditor = x => {
+    const left = cashLeft(x);
+    return `<div class="cash">
+      ${isSplit(x) ? `<div class="cash-parts">${x.split.map((q, i) => `<div class="cash-part"><i style="background:${CAT_COLOR[q.cat]}"></i>
+          <span>${CAT_LABEL[q.cat]}${q.note ? ' · ' + escHtml(q.note) : ''}</span><b>${LKR(q.amt)}</b>
+          <button type="button" class="cash-del" data-cash-del="${x.id}" data-i="${i}" aria-label="Remove this part">✕</button></div>`).join('')}
+        ${x.fee ? `<div class="cash-part fee"><i style="background:${CAT_COLOR.other}"></i><span>ATM fee</span><b>${LKR(x.fee)}</b></div>` : ''}</div>` : ''}
+      ${left > 0 ? `<div class="cash-add">
+          <input class="money-input cash-amt" type="number" min="0" step="1" inputmode="decimal" placeholder="Amount" aria-label="Amount" data-cash-amt="${x.id}" />
+          <input class="sms-note cash-note" type="text" maxlength="40" placeholder="What (optional)" aria-label="What it was" data-cash-note="${x.id}" /></div>
+        <div class="sms-cats">${SPEND_CATS.map(c => `<button type="button" class="chip" data-cash="${x.id}" data-c="${c.id}"><i style="background:${CAT_COLOR[c.id]}"></i>${c.label}</button>`).join('')}</div>
+        <div class="isub cash-help">${LKR(left)} ${isSplit(x) ? 'left' : 'cash'} to split. Type an amount and tap where it went — or tap with no amount for all of it.</div>`
+        : `<div class="isub cash-help">All of it is split.</div>`}
+    </div>`; };
+  const catTag = x => { if (smsSpends(x) && isSplit(x)){ const l = cashLeft(x);
+      return `<span class="sms-cat" title="Split by you"><i class="sw-cash"></i>${l > 0 ? LKR(l) + ' to split' : 'Split · ' + x.split.length}</span>`; }
+    const c = smsSpends(x) && smsCat(x); return c ? `<span class="sms-cat" title="${x.cat ? 'Tagged by you' : 'Tagged from the name'}"><i style="background:${CAT_COLOR[c]}"></i>${CAT_LABEL[c]}</span>` : ''; };
   const row = (x, extra = '') => `<div class="sms-top"><span class="d">${day(x.date)}</span><span class="n">${escHtml(smsTitle(x))}</span>
       ${x.amount != null ? `<b class="${x.kind === 'credit' || x.kind === 'reversal' ? 'in' : ''}">${sum(x)}</b>` : ''}${extra}</div>`;
 
@@ -3521,7 +3580,7 @@ function renderTexts(){
     return `<div class="sms-item ${x.status === 'skipped' ? 'skip' : ''} ${smsOpen === x.id ? 'open' : ''}" data-row="${x.id}" title="Click to see the text${x.status === 'skipped' ? '' : ' or change what it counts as'}">
         ${row(x, `${catTag(x)}<em class="sms-as ${x.as === 'card' ? 'cardpay' : x.as || 'skip'}">${tag}</em>`)}
         ${smsOpen === x.id ? `<div class="sms-raw">${escHtml(x.text)}</div>${buttons(x, x.kind === 'reversal' ? choices(x) : SMS_CHOICES)}
-          ${smsSpends(x) ? catChips(x) : ''}
+          ${smsSpends(x) ? (isCash(x) ? cashEditor(x) : catChips(x)) : ''}
           ${x.status === 'skipped' ? '' : `<input class="sms-note" type="text" maxlength="60" data-note="${x.id}" placeholder="Description (optional)" value="${escHtml(x.note || '')}" aria-label="Description" />`}` : ''}
       </div>`;
   }).join('');
@@ -3544,7 +3603,7 @@ function renderTexts(){
   const toTag = untagged.map(x => `
       <div class="sms-item">
         ${x.status ? row(x) : cardRow(x)}
-        ${catChips(x)}
+        ${x.status && isCash(x) ? cashEditor(x) : catChips(x)}
       </div>`).join('');
   const cardList = cardLines.map(x => `
       <div class="sms-item ${smsOpen === x.id ? 'open' : ''}" data-row="${x.id}" title="Click to change its tag or description">
@@ -3595,6 +3654,14 @@ function renderTexts(){
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); inp.blur(); } });
     inp.addEventListener('change', () => { smsDescribe(inp.dataset.note, inp.value); renderTexts(); });
   });
+  pane.querySelectorAll('.cash').forEach(c => c.addEventListener('click', ev => ev.stopPropagation()));
+  pane.querySelectorAll('[data-cash]').forEach(b => b.addEventListener('click', () => {
+    const box = b.closest('.cash'), amt = Number(box.querySelector('.cash-amt').value), note = box.querySelector('.cash-note').value.trim();
+    cashSplitAdd(b.dataset.cash, amt, b.dataset.c, note); renderTexts();
+  }));
+  pane.querySelectorAll('[data-cash-del]').forEach(b => b.addEventListener('click', () => {
+    cashSplitDel(b.dataset.cashDel, Number(b.dataset.i)); renderTexts();
+  }));
   pane.querySelectorAll('[data-cl-del]').forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation(); removeCardLine(b.dataset.clDel); smsOpen = null; renderTexts();
   }));

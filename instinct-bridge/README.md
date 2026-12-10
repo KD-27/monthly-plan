@@ -52,6 +52,7 @@ else, and works while the bridge is read-only. `src/money-texts.js` reads the te
 | Any other same amount out and back in within a day | both marked as my own money moving |
 | A declined payment, a foreign-currency account (AUD …) | kept, never counted |
 | Balance alerts | kept, never counted |
+| HNB promotions (*StopAd? … HNBPROMO*) | kept, never counted, never asked about |
 | One-time codes | dropped, never stored |
 
 Past texts can be brought in from a phone export (SMS Import / Export → `messages.ndjson`) by posting

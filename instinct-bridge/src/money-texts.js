@@ -10,7 +10,8 @@
      a debit that looks like a transfer → pending: spending, or a move
                                         between my own accounts?
      a text with an amount it can't read → pending: what was it?
-     card bill payment, balance alerts → kept for the record, no money
+     card bill payment, balance alerts,
+     bank promotions                 → kept for the record, no money
      one-time codes                  → dropped, never stored
 
    Every text is kept under the reserved key `_sms` (newest first), with long
@@ -57,6 +58,10 @@ const OWN = /SOLO\s*Wallet|wallet\s*top-?up|^\s*re(load)?\s*$|\bTRTR\b/i;
 export function readText(raw){
   const t = String(raw || '').replace(/\r/g, '').trim();
   if (!t) return { kind: 'skip', why: 'empty' };
+
+  // HNB — an advert ("Enjoy 20% off … bills above LKR 5,000 … StopAd? SMS NO HNBPROMO"): the amount is the
+  // offer's, nothing moved. Only HNB's own ad markers count, so a real alert can never be taken for one.
+  if (/HNBPROMO|\bStopAd\b|hnb\.lk\/card-promotion/i.test(t)) return { kind: 'skip', why: 'bank promotion', date: textDate(t) };
 
   // HNB — balance above / below the limit you set: nothing moved
   if (/preferred (upper|lower) limit/i.test(t)) return { kind: 'skip', why: 'balance alert', date: textDate(t) };

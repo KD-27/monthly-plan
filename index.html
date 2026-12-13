@@ -1166,6 +1166,126 @@ body.cal-view .app{ width:max-content; max-width:100%; }
   color:#6E5E22; background:#F3E4A8; border:1px solid #E2CF85; transition:background .2s; }
 .dl-map:hover{ background:#EEDB93; }
 
+/* ============================================================
+   NETWORK — the foot of the right rail, and the people window
+   ============================================================ */
+/* the rail part: one strip, dusty blue, sized to its content so the halves above keep their room */
+.rail-sec.nw-sec{ flex:none; background:linear-gradient(180deg, #E9EEF6 0%, #E1E8F2 100%); border-top-color:#CBD6E6; }
+.nw-sec .dl-rail-ttl{ color:#4F6685; }
+.nw-sec .dl-count{ background:#D3DEEC; color:#3E5372; }
+.nw-sec .dl-icon{ background:#D5DFEC; border-color:#B9C8DC; color:#3E5372; }
+.nw-sec .dl-icon:hover{ background:#CAD6E6; }
+.nw-strip{ display:flex; align-items:center; gap:10px; width:calc(100% - 24px); margin:0 12px 16px; padding:10px 12px; text-align:left;
+  border-radius:12px; background:rgba(252,253,255,.82); border:1px solid #CFDAE8; box-shadow:0 1px 2px rgba(40,60,100,.07);
+  transition:background .2s, transform .22s var(--spring); }
+.nw-strip:hover{ background:#FCFDFF; }
+.nw-strip:active{ transform:scale(.98); }
+.nw-stack{ display:flex; flex:none; }
+.nw-stack .nw-av + .nw-av{ margin-left:-6px; }
+.nw-stack .nw-av{ box-shadow:0 0 0 2px #F5F8FC; }
+.nw-strip-t{ flex:1; min-width:0; }
+.nw-strip-t b{ display:block; font-size:13px; font-weight:600; color:var(--ink); }
+.nw-strip-t em{ display:block; font-style:normal; font-size:11.5px; line-height:1.35; color:var(--ink-3); margin-top:1px; }
+.nw-chev{ flex:none; color:#7D90AD; }
+
+/* initials in a soft circle, coloured from the name */
+.nw-av{ width:26px; height:26px; flex:none; border-radius:50%; display:grid; place-items:center; font-size:10.5px; font-weight:700; letter-spacing:.02em;
+  background:var(--av-f); border:1px solid var(--av-s); color:color-mix(in srgb, var(--av-s) 55%, #1d1a16); }
+.nw-av.md{ width:36px; height:36px; font-size:13px; }
+.nw-av.lg{ width:58px; height:58px; font-size:20px; }
+
+/* the window */
+#nwScrim{ z-index:58; }
+.nw{ position:fixed; inset:3.5vh 3.5vw; z-index:60; display:flex; flex-direction:column; overflow:hidden; border-radius:var(--r-xl);
+  background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow-lg);
+  opacity:0; transform:scale(.97) translateY(8px); pointer-events:none; transition:opacity .3s var(--ease), transform .35s var(--ease-out); }
+.nw.on{ opacity:1; transform:none; pointer-events:auto; }
+.nw .mm-kick{ color:#5A7398; }
+.nw .mm-bar .x-btn{ margin-left:0; }
+.nw-main{ flex:1; min-height:0; display:flex; }
+.nw-side{ width:330px; flex:none; min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--line); background:var(--surface-2); }
+.nw-tools{ padding:14px 12px 8px; display:flex; flex-direction:column; gap:9px; }
+.nw-search{ width:100%; padding:8px 13px; border-radius:99px; border:1px solid var(--line-2); background:var(--surface);
+  font:inherit; font-size:13px; color:var(--ink); }
+.nw-search:focus, .nw-in:focus{ outline:none; border-color:#8FA5C4; box-shadow:0 0 0 3px rgba(110,140,190,.18); }
+.nw-seg{ margin:0; }
+.nw-seg button{ padding:5px 4px; font-size:11.5px; }
+.nw-sort{ display:flex; align-items:center; justify-content:flex-end; gap:2px; font-size:11.5px; color:var(--ink-3); }
+.nw-sort button{ padding:2px 8px; border-radius:99px; font-weight:600; color:var(--ink-3); }
+.nw-sort button.on{ background:var(--surface); color:var(--ink); box-shadow:var(--shadow-sm); }
+.nw-list{ flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:2px 8px 14px; display:flex; flex-direction:column; gap:2px; }
+.nw-row{ display:flex; align-items:center; gap:10px; width:100%; padding:9px 10px; text-align:left; border-radius:var(--r-md);
+  border:1px solid transparent; transition:background .15s; }
+.nw-row:hover{ background:var(--hover); }
+.nw-row.on{ background:var(--surface); border-color:var(--line); box-shadow:var(--shadow-sm); }
+.nw-row-t{ flex:1; min-width:0; }
+.nw-row-t b, .nw-row-t em{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nw-row-t b{ font-size:13.5px; font-weight:600; color:var(--ink); }
+.nw-row-t em{ font-style:normal; font-size:12px; color:var(--ink-3); margin-top:1px; }
+.nw-row-when{ flex:none; font-size:11px; color:var(--ink-3); }
+.nw-list .dl-empty{ color:var(--ink-3); }
+
+.nw-detail{ flex:1; min-width:0; overflow-y:auto; overscroll-behavior:contain; padding:26px 32px 32px; }
+.nw-back{ display:none; }
+.nw-d-head{ display:flex; align-items:center; gap:16px; margin-bottom:24px; }
+.nw-d-id{ flex:1; min-width:0; }
+.nw-d-id h3{ margin:0; font-size:22px; font-weight:650; letter-spacing:-.02em; overflow-wrap:anywhere; }
+.nw-d-role{ font-size:14px; color:var(--ink-2); margin-top:2px; overflow-wrap:anywhere; }
+.nw-kind{ display:inline-block; margin-top:6px; padding:1px 9px; border-radius:99px; font-size:11px; font-weight:650;
+  background:var(--surface-2); border:1px solid var(--line); color:var(--ink-2); }
+.nw-d-acts{ display:flex; gap:6px; flex:none; }
+.nw-grid{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:34px; align-items:start; }
+.nw-h{ margin:0 0 10px; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-3); }
+.nw-h em{ font-style:normal; letter-spacing:0; margin-left:4px; }
+.nw-about{ margin:0 0 24px; white-space:pre-wrap; font-size:13.5px; line-height:1.55; color:var(--ink); overflow-wrap:anywhere; }
+.nw-hint{ margin:0 0 24px; font-size:12.5px; line-height:1.5; color:var(--ink-3); }
+.nw-reach{ display:flex; flex-direction:column; gap:6px; margin-bottom:24px; }
+.nw-link{ display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:var(--r-md); background:var(--surface-2); border:1px solid var(--line); }
+.nw-link .ic{ width:30px; height:30px; flex:none; border-radius:9px; display:grid; place-items:center; background:var(--surface); border:1px solid var(--line); color:var(--ink-2); }
+.nw-link .ic svg{ width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.nw-link .t{ flex:1; min-width:0; font-size:13.5px; color:var(--ink); overflow-wrap:anywhere; }
+.nw-link .t em{ display:block; font-style:normal; font-size:11px; color:var(--ink-3); }
+.nw-link a{ color:var(--ink); font-weight:550; text-decoration:none; }
+.nw-link a:hover{ text-decoration:underline; }
+.nw-chip{ flex:none; padding:3px 9px; border-radius:99px; font-size:11px; font-weight:650; text-decoration:none; background:var(--good-soft); color:var(--good-ink); }
+.nw-copy{ flex:none; padding:3px 9px; border-radius:99px; font-size:11px; font-weight:600; color:var(--ink-3); transition:background .15s; }
+.nw-copy:hover{ background:var(--hover); color:var(--ink-2); }
+
+.nw-in{ width:100%; padding:8px 11px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface);
+  font:inherit; font-size:13.5px; color:var(--ink); resize:vertical; }
+.nw-in::placeholder{ color:var(--ink-3); }
+.nw-tform{ display:flex; flex-direction:column; gap:8px; padding:12px; margin-bottom:18px; border-radius:var(--r-md); background:var(--surface-2); border:1px solid var(--line); }
+.nw-tform-row{ display:flex; align-items:center; gap:8px; }
+.nw-tform-row .nw-in[type=date]{ width:160px; flex:none; }
+.nw-tform-row .sp{ flex:1; }
+.nw-talks{ display:flex; flex-direction:column; gap:14px; margin-left:5px; padding-left:18px; border-left:2px solid var(--line); }
+.nw-talk{ position:relative; animation:itemIn .4s var(--ease-out) both; }
+.nw-talk::before{ content:''; position:absolute; left:-24px; top:4px; width:10px; height:10px; border-radius:50%; background:var(--surface); border:2px solid #8FA5C4; }
+.nw-talk.editing .nw-talk-t{ color:var(--ink-3); }
+.nw-talk-d{ display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--ink-3); }
+.nw-talk-d b{ font-weight:650; color:var(--ink-2); }
+.nw-talk-a{ margin-left:auto; display:flex; gap:2px; opacity:0; transition:opacity .15s; }
+.nw-talk:hover .nw-talk-a, .nw-talk-a:focus-within{ opacity:1; }
+.nw-talk-a button{ padding:1px 8px; border-radius:99px; font-size:11px; font-weight:600; color:var(--ink-3); }
+.nw-talk-a button:hover{ background:var(--hover); }
+.nw-talk-a button.arm, .nw-d-acts .mm-del.arm{ background:var(--bad-soft); color:var(--bad-ink); }
+.nw-talk-t{ margin-top:2px; white-space:pre-wrap; font-size:13.5px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere; }
+.nw-talks-empty{ font-size:12.5px; color:var(--ink-3); }
+
+.nw-form{ max-width:640px; display:flex; flex-direction:column; gap:14px; }
+.nw-form-t{ font-size:20px; font-weight:650; letter-spacing:-.02em; }
+.nw-form > label{ display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; color:var(--ink-2); }
+.nw-form > label small{ font-weight:500; color:var(--ink-3); }
+.nw-kinds{ display:flex; flex-wrap:wrap; gap:6px; }
+.nw-kinds input{ position:absolute; opacity:0; pointer-events:none; }
+.nw-kinds span{ display:inline-block; padding:6px 14px; border-radius:99px; font-size:12.5px; font-weight:600; cursor:pointer;
+  border:1px solid var(--line-2); color:var(--ink-2); background:var(--surface); transition:background .15s, color .15s; }
+.nw-kinds input:checked + span{ background:var(--ink); border-color:var(--ink); color:var(--on-ink); }
+.nw-kinds input:focus-visible + span{ box-shadow:0 0 0 3px rgba(110,140,190,.3); }
+.nw-form-acts{ display:flex; justify-content:flex-end; gap:8px; }
+.nw-welcome{ height:100%; display:grid; place-items:center; text-align:center; color:var(--ink-3); font-size:13.5px; line-height:1.6; }
+.nw-welcome b{ display:block; font-size:17px; color:var(--ink); margin-bottom:4px; }
+
 #mmScrim{ z-index:58; }
 .mm{ position:fixed; inset:3.5vh 3.5vw; z-index:60; display:flex; flex-direction:column; overflow:hidden; border-radius:var(--r-xl);
   background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow-lg);
@@ -1357,10 +1477,13 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 /* hidden parts leave their space empty — the middle of the page never moves or resizes */
 :root.hide-notes .sn-rail{ display:none !important; }
 /* the right column's two halves switch independently; the one left fills the column */
-:root.hide-dl .rail-sec:not(.mm-sec){ display:none; }
+:root.hide-dl .rail-sec:not(.mm-sec):not(.nw-sec){ display:none; }
 :root.hide-dl .rail-sec.mm-sec{ border-top:0; }
 :root.hide-mm .rail-sec.mm-sec{ display:none; }
-:root.hide-dl.hide-mm .dl-rail{ display:none !important; }
+:root.hide-nw .rail-sec.nw-sec{ display:none; }
+:root.hide-dl.hide-mm .rail-sec.nw-sec{ border-top:0; }
+:root.hide-dl.hide-mm .dl-rail .nw-sec{ flex:1 1 0; }
+:root.hide-dl.hide-mm.hide-nw .dl-rail{ display:none !important; }
 :root.hide-clock #flipClock, :root.hide-focus #focusTile{ display:none; }
 :root.hide-clock.hide-focus .dock{ display:none !important; }
 
@@ -1485,6 +1608,20 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 :root[data-theme="dark"] .mm-sec .dl-rail-list::-webkit-scrollbar-thumb{ background:#36442E; border-color:#1E2519; }
 :root[data-theme="dark"] .mm-card{ background:rgba(240,255,230,.05); border-color:#38452F; }
 :root[data-theme="dark"] .mm-card:hover{ background:rgba(240,255,230,.09); }
+
+/* network strip and window: night blue */
+:root[data-theme="dark"] .rail-sec.nw-sec{ background:linear-gradient(180deg, #1D222B 0%, #1A1F27 100%); border-top-color:#2E3847; }
+:root[data-theme="dark"] .nw-sec .dl-rail-ttl, :root[data-theme="dark"] .nw .mm-kick{ color:#93A9C7; }
+:root[data-theme="dark"] .nw-sec .dl-count{ background:#2A3444; color:#CAD7EA; }
+:root[data-theme="dark"] .nw-sec .dl-icon{ background:#263040; border-color:#3A475A; color:#CAD7EA; }
+:root[data-theme="dark"] .nw-sec .dl-icon:hover{ background:#2E3A4D; }
+:root[data-theme="dark"] .nw-strip{ background:rgba(230,240,255,.05); border-color:#323D4D; box-shadow:none; }
+:root[data-theme="dark"] .nw-strip:hover{ background:rgba(230,240,255,.09); }
+:root[data-theme="dark"] .nw-stack .nw-av{ box-shadow:0 0 0 2px #1C2129; }
+:root[data-theme="dark"] .nw-chev{ color:#7D90AD; }
+:root[data-theme="dark"] .nw-av{ background:color-mix(in srgb, var(--av-s) 30%, #1d1a16); border-color:color-mix(in srgb, var(--av-s) 55%, #1d1a16);
+  color:color-mix(in srgb, var(--av-s) 40%, #fff); }
+:root[data-theme="dark"] .nw-talk::before{ border-color:#7D90AD; }
 
 /* notes rail: ember */
 :root[data-theme="dark"] .sn-rail{ background:linear-gradient(180deg, #2B2119 0%, #261D15 100%); border-right-color:#45342A; box-shadow:6px 0 24px rgba(0,0,0,.25); }
@@ -1611,6 +1748,25 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 :root.phone .dl-rail .rail-sec .dl-rail-list{ max-height:none !important; overflow:visible; scroll-snap-type:none; flex:none; }
 :root.phone .dl-rail .rail-sec.mm-sec{ flex:1 0 auto; }
 :root.phone #mmNew{ display:none; }
+:root.phone .dl-rail .rail-sec.nw-sec{ flex:none; }
+:root.phone .nw-strip{ padding:13px 14px; }
+:root.phone .nw-strip-t b{ font-size:14.5px; }
+/* the people window: the whole screen, the list or one person at a time */
+:root.phone .nw{ inset:0; border-radius:0; }
+:root.phone .nw .mm-bar{ padding-top:calc(13px + env(safe-area-inset-top)); }
+:root.phone .nw-side{ width:auto; flex:1; border-right:0; }
+:root.phone .nw-detail{ display:none; padding:14px 16px 28px; }
+:root.phone .nw.has-sel .nw-side{ display:none; }
+:root.phone .nw.has-sel .nw-detail{ display:block; }
+:root.phone .nw-back{ display:inline-flex; align-items:center; gap:4px; margin:0 0 12px -4px; padding:6px 8px; border-radius:99px; font-size:13.5px; font-weight:600; color:var(--ink-2); }
+:root.phone .nw-d-head{ gap:12px; margin-bottom:18px; }
+:root.phone .nw-av.lg{ width:48px; height:48px; font-size:17px; }
+:root.phone .nw-d-id h3{ font-size:19px; }
+:root.phone .nw-grid{ grid-template-columns:1fr; gap:0; }
+:root.phone .nw-talk-a{ opacity:1; }
+:root.phone .nw-row{ padding:11px 10px; }
+:root.phone .nw-in, :root.phone .nw-search{ font-size:16px; }          /* under 16px the phone zooms in on focus */
+:root.phone .nw-tform-row .nw-in[type=date]{ width:150px; }
 
 /* More */
 :root.phone[data-ptab="more"] .pmore{ display:block; }
@@ -1744,6 +1900,15 @@ body.cal-view .app{ width:max-content; max-width:100%; }
     </div>
     <div class="dl-rail-list" id="mmList"></div>
   </section>
+  <section class="rail-sec nw-sec">
+    <div class="dl-rail-head">
+      <span class="dl-rail-ttl">Network</span><span class="dl-count" id="nwCount"></span>
+      <button class="dl-icon" id="nwNew" type="button" title="Add a person" aria-label="Add a person to your network">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <button class="nw-strip" id="nwStrip" type="button" title="Open your network"></button>
+  </section>
 </aside>
 
 <!-- phone: one page at a time, picked from the bar at the bottom -->
@@ -1792,6 +1957,28 @@ body.cal-view .app{ width:max-content; max-width:100%; }
     </div>
     <div class="mm-canvas" id="mmCanvas"><svg class="mm-lines" id="mmLines"></svg><div id="mmNodes"></div></div>
     <div class="mm-help" id="mmHelp"></div>
+  </div>
+</div>
+
+<div class="scrim" id="nwScrim"></div>
+<div class="nw" id="nw" role="dialog" aria-modal="true" aria-label="Network">
+  <div class="mm-bar">
+    <div class="mm-ttl"><div class="mm-kick">Network</div><h2>Your people</h2></div>
+    <button class="dl-add" id="nwAdd" type="button">+ Add person</button>
+    <button class="x-btn" id="nwClose" type="button" aria-label="Close">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="nw-main">
+    <div class="nw-side">
+      <div class="nw-tools">
+        <input class="nw-search" id="nwSearch" type="search" placeholder="Search names, work, notes, talks…" aria-label="Search your network" autocomplete="off">
+        <div class="dl-seg nw-seg" id="nwSeg" role="tablist"></div>
+        <div class="nw-sort" id="nwSort"></div>
+      </div>
+      <div class="nw-list" id="nwList"></div>
+    </div>
+    <div class="nw-detail" id="nwDetail"></div>
   </div>
 </div>
 
@@ -2673,7 +2860,7 @@ function cloudRedraw(keys){
   const ks = [...CLOUD.redraw]; CLOUD.redraw.clear();
   if (!ks.length) return;
   if (ks.includes('_prefs')) applyPrefs();
-  renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNotes(); renderSmsBadge();
+  renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNetwork(); renderNotes(); renderSmsBadge();
   if (ks.includes(SMS_KEY) && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
   if (currentView === 'analytics') renderAnalytics();
   if (openDate && ks.includes(key(openDate))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
@@ -2776,6 +2963,18 @@ function seedDemo(){
   DB[FD_KEY] = [
     { bank:'Sample Bank', amt:250000, rate:10.25, months:6, matures:key(addDays(today(), 150)), atMaturity:262700, lien:200000, renews:true },
     { bank:'Other Bank money market', amt:100000, rate:7.5, tax:10, asOf:key(addDays(today(), -60)) },
+  ];
+  // three made-up people in the network
+  DB['_network'] = [
+    { id:'demoP1', name:'Sample Friend', role:'Product designer at a studio', kind:'friend', added:key(addDays(today(), -40)),
+      about:'Met at university. Good eye for layouts — ask before shipping anything visual.',
+      reach:['+94 70 000 0000', 'friend@example.com', 'Instagram: @sample.friend', 'https://example.com'],
+      talks:[{ id:'t1', date:key(addDays(today(), -2)), text:'Coffee. Talked about the new app layout; they suggested fewer colours.' },
+             { id:'t2', date:key(addDays(today(), -21)), text:'Quick call about the trip in March.' }] },
+    { id:'demoP2', name:'Example Mentor', role:'Engineering lead', kind:'work', added:key(addDays(today(), -30)),
+      about:'Happy to review a CV once a quarter.', reach:['LinkedIn: example.mentor'],
+      talks:[{ id:'t3', date:key(addDays(today(), -12)), text:'Monthly catch-up. Follow up with the reading list.' }] },
+    { id:'demoP3', name:'Demo Cousin', kind:'family', added:key(addDays(today(), -10)), reach:['077 000 0000'], talks:[] },
   ];
   // a few bank texts as the bridge would keep them: two counted, one skipped, three waiting
   const k0 = key(today()), k1 = key(addDays(today(), -1));
@@ -6077,9 +6276,325 @@ document.getElementById('mmDel').addEventListener('click', e=>{
 window.addEventListener('resize', ()=>{ if (MM.map) mmFit(false); });
 
 /* ============================================================
+   NETWORK — the people who matter, what they do, what was last said
+   ============================================================ */
+/* [{ id, name, role?, kind:'friend'|'family'|'work'|'other', about?, reach:[line…],
+      talks:[{ id, date:'YYYY-MM-DD', text }], added, updated }] under a reserved key. Never scored.
+   `reach` is kept as typed — one phone number, email, link or "Label: value" per line — and is
+   only read into tappable links when shown, so nothing typed is ever lost to a parser. */
+const NW_KEY = '_network';
+const nwAll   = () => Array.isArray(DB[NW_KEY]) ? DB[NW_KEY] : [];
+const nwWrite = () => Array.isArray(DB[NW_KEY]) ? DB[NW_KEY] : (DB[NW_KEY] = []);
+const nwFind  = id => nwAll().find(p => p.id === id);
+const NW_KINDS = { friend:'Friend', family:'Family', work:'Work', other:'Other' };
+const nwEl = document.getElementById('nw'), nwScrim = document.getElementById('nwScrim');
+const nwList = document.getElementById('nwList'), nwDetail = document.getElementById('nwDetail');
+/* sel: the person shown · mode: view | edit | new · talk: the conversation being edited */
+const NW = { sel:null, mode:'view', filter:'all', sort:'recent', q:'', talk:null };
+
+const nwLast = p => (p.talks || []).reduce((m, t) => t.date > m ? t.date : m, '');
+const nwTalks = p => (p.talks || []).slice().sort((a, b) => b.date < a.date ? -1 : b.date > a.date ? 1 : 0);
+function nwAgo(k){
+  const n = dayDiff(today(), dateOfKey(k));
+  if (n < 0) return n === -1 ? 'tomorrow' : `in ${-n} days`;
+  if (n === 0) return 'today';
+  if (n === 1) return 'yesterday';
+  if (n < 14) return `${n} days ago`;
+  if (n < 60) return `${Math.round(n / 7)} weeks ago`;
+  if (n < 730) return `${Math.round(n / 30.4)} months ago`;
+  return `${Math.round(n / 365)} years ago`;
+}
+const nwDate = k => { const d = dateOfKey(k); return `${DOWS[d.getDay()].slice(0,3)}, ${d.getDate()} ${MONTHS[d.getMonth()].slice(0,3)} ${d.getFullYear()}`; };
+const nwHash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0;
+/** Initials in a circle coloured from the name; `one` keeps just the first letter, for the overlapping stack. */
+function nwAvatar(p, size, one){
+  const c = MM_COLORS[nwHash(p.name || '') % MM_COLORS.length], ini = initials(p.name || '') || '?';
+  return `<span class="nw-av ${size || ''}" style="--av-f:${c.f};--av-s:${c.s}" aria-hidden="true">${escHtml(one ? ini[0] : ini)}</span>`;
+}
+
+/* ---- one line of "reach" into something tappable ---- */
+const NW_SOCIAL = { instagram:'https://instagram.com/', insta:'https://instagram.com/', ig:'https://instagram.com/',
+  github:'https://github.com/', x:'https://x.com/', twitter:'https://x.com/', tiktok:'https://www.tiktok.com/@',
+  linkedin:'https://www.linkedin.com/in/', facebook:'https://facebook.com/', fb:'https://facebook.com/', youtube:'https://youtube.com/@' };
+const NW_ICON = {
+  phone:'<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+  email:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+  link:'<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  text:'<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>',
+};
+function nwParse(line){
+  let label = '', v = line.trim();
+  const m = v.match(/^([^:/@]{1,24}):\s*(.+)$/);
+  if (m && !m[2].startsWith('//')){ label = m[1].trim(); v = m[2].trim(); }
+  const lk = label.toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v)) return { kind:'email', label: label || 'Email', text: v, href: 'mailto:' + v };
+  const digits = v.replace(/\D/g, '');
+  if (/^\+?[\d\s().-]+$/.test(v) && digits.length >= 7 && digits.length <= 15){
+    const intl = v.startsWith('+');
+    // WhatsApp needs the country code, so it's offered only for numbers written with a +
+    return { kind:'phone', label: label || 'Phone', text: v, href: 'tel:' + (intl ? '+' : '') + digits, wa: intl ? 'https://wa.me/' + digits : '' };
+  }
+  // "Instagram: @name" or "GitHub: name" — but "Instagram: name.com" is a website
+  const handle = NW_SOCIAL[lk] && v.match(/^@?([\w.]{1,40})$/);
+  if (handle && (v.startsWith('@') || !/\.[a-z]{2,4}$/i.test(handle[1])))
+    return { kind:'link', label, text: v, href: NW_SOCIAL[lk] + handle[1] };
+  if (/^https?:\/\/\S+$/i.test(v) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?$/i.test(v)){
+    const href = /^https?:/i.test(v) ? v : 'https://' + v;
+    try {
+      const host = new URL(href).hostname.replace(/^www\./, '');
+      return { kind:'link', label: label || host, text: v.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''), href };
+    } catch {}
+  }
+  return { kind:'text', label, text: v };
+}
+function nwReachRow(line){
+  const r = nwParse(line), out = r.kind === 'link';
+  const val = r.href
+    ? `<a href="${escHtml(r.href)}"${out ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escHtml(r.text)}</a>`
+    : escHtml(r.text);
+  return `<div class="nw-link k-${r.kind}"><span class="ic">${NW_ICON[r.kind]}</span>
+    <span class="t">${r.label ? `<em>${escHtml(r.label)}</em>` : ''}${val}</span>
+    ${r.wa ? `<a class="nw-chip" href="${escHtml(r.wa)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
+    <button class="nw-copy" type="button" data-copy="${escHtml(r.text)}">Copy</button></div>`;
+}
+
+/* ---- the rail strip ---- */
+function renderNwRail(){
+  const all = nwAll();
+  document.getElementById('nwCount').textContent = all.length || '';
+  const recent = all.filter(nwLast).sort((a, b) => nwLast(b).localeCompare(nwLast(a)));
+  const faces = [...recent, ...all.filter(p => !nwLast(p))].slice(0, 4);   // latest talks first
+  const last = recent[0];
+  document.getElementById('nwStrip').innerHTML = all.length
+    ? `<span class="nw-stack">${faces.map(p => nwAvatar(p, '', true)).join('')}</span>
+       <span class="nw-strip-t"><b>${all.length} ${all.length === 1 ? 'person' : 'people'}</b>
+         <em>${last ? `Last talked: ${escHtml(last.name)} · ${nwAgo(nwLast(last))}` : 'No conversations logged yet'}</em></span>
+       <svg class="nw-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>`
+    : `<span class="nw-strip-t"><b>Your people</b><em>Friends and contacts, what they do, and what you last talked about. Tap <b style="display:inline">+</b> to add someone.</em></span>`;
+}
+
+/* ---- the window ---- */
+function nwShown(){
+  const q = NW.q.trim().toLowerCase();
+  const hay = p => [p.name, p.role, p.about, NW_KINDS[p.kind], ...(p.reach || []), ...(p.talks || []).map(t => t.text)].join('\n').toLowerCase();
+  return nwAll()
+    .filter(p => NW.filter === 'all' || p.kind === NW.filter)
+    .filter(p => !q || hay(p).includes(q))
+    .sort(NW.sort === 'az'
+      ? (a, b) => a.name.localeCompare(b.name)
+      : (a, b) => nwLast(b).localeCompare(nwLast(a)) || a.name.localeCompare(b.name));
+}
+function renderNwSide(){
+  const counts = { all: nwAll().length };
+  Object.keys(NW_KINDS).forEach(k => counts[k] = nwAll().filter(p => p.kind === k).length);
+  document.getElementById('nwSeg').innerHTML = ['all', ...Object.keys(NW_KINDS)].map(k =>
+    `<button type="button" role="tab" aria-selected="${k === NW.filter}" class="${k === NW.filter ? 'on' : ''}" data-filter="${k}">${k === 'all' ? 'All' : NW_KINDS[k]}<em>${counts[k]}</em></button>`).join('');
+  document.getElementById('nwSort').innerHTML = `Sort
+    <button type="button" data-sort="recent" class="${NW.sort === 'recent' ? 'on' : ''}">Recent</button>
+    <button type="button" data-sort="az" class="${NW.sort === 'az' ? 'on' : ''}">A–Z</button>`;
+  const list = nwShown();
+  nwList.innerHTML = list.length ? list.map(p => { const l = nwLast(p); return `
+    <button type="button" class="nw-row${p.id === NW.sel && NW.mode !== 'new' ? ' on' : ''}" data-id="${p.id}">
+      ${nwAvatar(p, 'md')}
+      <span class="nw-row-t"><b>${escHtml(p.name)}</b><em>${escHtml(p.role || NW_KINDS[p.kind] || '')}</em></span>
+      <span class="nw-row-when">${l ? nwAgo(l) : ''}</span>
+    </button>`; }).join('')
+    : `<div class="dl-empty">${nwAll().length ? 'Nobody matches.' : 'Nobody here yet.<br>Tap <b>+ Add person</b>.'}</div>`;
+}
+function nwFormHTML(p){
+  const v = x => x == null ? '' : escHtml(x);
+  const kind = (p && p.kind) || 'friend';
+  return `<button class="nw-back" type="button" data-act="back">‹ ${p ? 'Back' : 'People'}</button>
+  <form class="nw-form" autocomplete="off">
+    <div class="nw-form-t">${p ? `Edit ${escHtml(p.name)}` : 'New person'}</div>
+    <label>Name<input class="nw-in" name="name" maxlength="80" required value="${v(p && p.name)}"></label>
+    <label>What they do <small>— job, studies, what they're building</small>
+      <input class="nw-in" name="role" maxlength="140" placeholder="e.g. Software engineer at a bank, runs a bakery, my lecturer" value="${v(p && p.role)}"></label>
+    <div class="nw-kinds" role="radiogroup" aria-label="Kind">${Object.keys(NW_KINDS).map(k =>
+      `<label><input type="radio" name="kind" value="${k}"${k === kind ? ' checked' : ''}><span>${NW_KINDS[k]}</span></label>`).join('')}</div>
+    <label>About them
+      <textarea class="nw-in" name="about" rows="4" maxlength="4000" placeholder="How you know them, what they're into, how you can help each other — anything worth remembering">${v(p && p.about)}</textarea></label>
+    <label>Phone, email, website, links <small>— one per line</small>
+      <textarea class="nw-in" name="reach" rows="4" maxlength="2000" placeholder="+94 77 123 4567&#10;name@mail.com&#10;Instagram: @handle&#10;https://their-site.com">${v(p && (p.reach || []).join('\n'))}</textarea></label>
+    <div class="nw-form-acts"><button type="button" class="ghost" data-act="discard">Discard</button><button type="submit" class="dl-add">${p ? 'Save' : 'Add person'}</button></div>
+  </form>`;
+}
+function nwViewHTML(p){
+  const talks = nwTalks(p), edit = NW.talk && (p.talks || []).find(t => t.id === NW.talk);
+  const reach = (p.reach || []).filter(l => l.trim());
+  return `<button class="nw-back" type="button" data-act="back">‹ People</button>
+  <div class="nw-d-head">${nwAvatar(p, 'lg')}
+    <div class="nw-d-id"><h3>${escHtml(p.name)}</h3>${p.role ? `<div class="nw-d-role">${escHtml(p.role)}</div>` : ''}
+      <span class="nw-kind">${NW_KINDS[p.kind] || 'Other'}</span></div>
+    <div class="nw-d-acts"><button type="button" class="ghost" data-act="edit">Edit</button><button type="button" class="mm-del" data-act="delp">Delete</button></div>
+  </div>
+  <div class="nw-grid">
+    <div>
+      ${p.about ? `<div class="nw-h">About</div><p class="nw-about">${escHtml(p.about)}</p>` : ''}
+      ${reach.length ? `<div class="nw-h">Contact</div><div class="nw-reach">${reach.map(nwReachRow).join('')}</div>` : ''}
+      ${!p.about && !reach.length ? `<p class="nw-hint">No details yet. <b>Edit</b> to add what they do, numbers and links.</p>` : ''}
+    </div>
+    <div>
+      <div class="nw-h">Conversations<em>${talks.length || ''}</em></div>
+      <form class="nw-tform" autocomplete="off">
+        <textarea class="nw-in" name="text" rows="2" maxlength="4000" required placeholder="What did you talk about?">${edit ? escHtml(edit.text) : ''}</textarea>
+        <div class="nw-tform-row">
+          <input class="nw-in" name="date" type="date" required value="${edit ? edit.date : key(today())}" aria-label="Date of the conversation">
+          <span class="sp"></span>
+          ${edit ? `<button type="button" class="ghost" data-act="untalk">Discard</button>` : ''}
+          <button type="submit" class="dl-add">${edit ? 'Save' : 'Add'}</button>
+        </div>
+      </form>
+      ${talks.length ? `<div class="nw-talks">${talks.map(t => `
+        <div class="nw-talk${edit && edit.id === t.id ? ' editing' : ''}" data-talk="${t.id}">
+          <div class="nw-talk-d"><b>${nwDate(t.date)}</b> · ${nwAgo(t.date)}
+            <span class="nw-talk-a"><button type="button" data-act="etalk">Edit</button><button type="button" data-act="dtalk">Delete</button></span></div>
+          <div class="nw-talk-t">${escHtml(t.text)}</div>
+        </div>`).join('')}</div>` : `<div class="nw-talks-empty">No conversations yet — add the first one above.</div>`}
+    </div>
+  </div>`;
+}
+/** Redraw the window. A half-typed person form is left alone unless `force`, so a sync
+    arriving from the phone can't wipe it. */
+function renderNwWindow(force){
+  renderNwSide();
+  if (!force && NW.mode !== 'view' && nwDetail.querySelector('.nw-form')) return;
+  if (NW.sel && !nwFind(NW.sel)){ NW.sel = null; if (NW.mode === 'edit') NW.mode = 'view'; }
+  if (!NW.sel && NW.mode === 'view' && !PHONE){ const first = nwShown()[0]; if (first) NW.sel = first.id; }
+  const p = NW.sel && nwFind(NW.sel);
+  nwEl.classList.toggle('has-sel', !!p || NW.mode === 'new');
+  if (NW.mode === 'new') nwDetail.innerHTML = nwFormHTML(null);
+  else if (p && NW.mode === 'edit') nwDetail.innerHTML = nwFormHTML(p);
+  else if (p) nwDetail.innerHTML = nwViewHTML(p);
+  else nwDetail.innerHTML = `<div class="nw-welcome"><div><b>Your network</b>Friends, family and the contacts that matter —<br>what they do, how to reach them, and what you last talked about.</div></div>`;
+  renderNwSide();                        // the highlighted row follows the selection
+}
+function renderNetwork(force){
+  renderNwRail();
+  if (nwEl.classList.contains('on')) renderNwWindow(force);
+}
+const nwFocus = (sel, pick) => setTimeout(() => { const t = nwDetail.querySelector(sel); if (t){ t.focus(); if (pick) t.select(); } }, 60);
+
+function openNetwork(id, mode){
+  NW.mode = mode || 'view'; NW.talk = null;
+  if (id) NW.sel = id;
+  else if (PHONE && NW.mode === 'view') NW.sel = null;           // the phone opens on the list
+  nwScrim.classList.add('on'); nwEl.classList.add('on');
+  document.body.style.overflow = 'hidden';
+  renderNetwork(true);
+  if (NW.mode === 'new') setTimeout(() => nwFocus('[name=name]'), 260);
+}
+function closeNetwork(){
+  if (document.activeElement && nwEl.contains(document.activeElement)) document.activeElement.blur();
+  nwScrim.classList.remove('on'); nwEl.classList.remove('on');
+  NW.mode = 'view'; NW.talk = null;
+  if (!sheet.classList.contains('on')) document.body.style.overflow = '';
+}
+/** A second tap within 3 s confirms — one slip can't lose a person or a conversation. */
+function nwArmed(btn){
+  if (btn.classList.contains('arm')) return true;
+  const was = btn.textContent;
+  btn.classList.add('arm'); btn.textContent = 'Tap again';
+  setTimeout(() => { btn.classList.remove('arm'); btn.textContent = was; }, 3000);
+  return false;
+}
+const nwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+nwDetail.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  if (e.target.classList.contains('nw-form')){                 // a person, new or edited
+    const name = f.name.value.trim(); if (!name) return;
+    const role = f.role.value.trim(), about = f.about.value.trim();
+    const reach = f.reach.value.split('\n').map(l => l.trim()).filter(Boolean);
+    const kind = (e.target.querySelector('[name=kind]:checked') || {}).value || 'friend';
+    let p = NW.mode === 'edit' && nwFind(NW.sel);
+    if (!p){ p = { id: nwId(), talks: [], added: key(today()) }; nwWrite().push(p); }
+    Object.assign(p, { name, kind, reach, updated: nowStamp() });
+    if (role) p.role = role; else delete p.role;
+    if (about) p.about = about; else delete p.about;
+    const wasNew = NW.mode === 'new';
+    NW.sel = p.id; NW.mode = 'view';
+    save(); renderNetwork(true);
+    toast(wasNew ? `Added ${name}` : 'Saved');
+    if (wasNew) nwFocus('.nw-tform [name=text]');
+    return;
+  }
+  const p = nwFind(NW.sel); if (!p) return;                      // a conversation
+  const text = f.text.value.trim(), date = f.date.value;
+  if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const t = NW.talk && (p.talks || []).find(x => x.id === NW.talk);
+  if (t){ t.text = text; t.date = date; }
+  else (p.talks = p.talks || []).push({ id: nwId(), date, text });
+  p.updated = nowStamp(); NW.talk = null;
+  save(); renderNetwork(true);
+  toast(t ? 'Conversation updated' : 'Conversation added');
+});
+// Ctrl/⌘+Enter adds the conversation from the text box
+nwDetail.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.closest('.nw-tform')){
+    e.preventDefault(); e.target.closest('form').requestSubmit();
+  }
+});
+nwDetail.addEventListener('click', e => {
+  const c = e.target.closest('[data-copy]');
+  if (c){
+    (navigator.clipboard ? navigator.clipboard.writeText(c.dataset.copy) : Promise.reject())
+      .then(() => toast('Copied'), () => toast('Couldn’t copy'));
+    return;
+  }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act, p = nwFind(NW.sel);
+  if (act === 'back' || act === 'discard'){       // edit → the person; new or a person → the list (phone)
+    if (NW.mode !== 'edit' && PHONE) NW.sel = null;
+    NW.mode = 'view'; NW.talk = null; renderNetwork(true); return;
+  }
+  if (!p) return;
+  if (act === 'edit'){ NW.mode = 'edit'; NW.talk = null; renderNetwork(true); nwFocus('[name=name]', true); }
+  else if (act === 'delp'){
+    if (!nwArmed(a)) return;
+    DB[NW_KEY] = nwAll().filter(x => x !== p);
+    NW.sel = null; save(); renderNetwork(true); toast(`Deleted ${p.name}`);
+  }
+  else if (act === 'untalk'){ NW.talk = null; renderNetwork(true); }
+  else if (act === 'etalk'){ NW.talk = a.closest('[data-talk]').dataset.talk; renderNetwork(true); nwFocus('.nw-tform [name=text]'); }
+  else if (act === 'dtalk'){
+    if (!nwArmed(a)) return;
+    const id = a.closest('[data-talk]').dataset.talk;
+    p.talks = (p.talks || []).filter(t => t.id !== id);
+    if (NW.talk === id) NW.talk = null;
+    p.updated = nowStamp(); save(); renderNetwork(true); toast('Conversation deleted');
+  }
+});
+nwList.addEventListener('click', e => {
+  const r = e.target.closest('.nw-row'); if (!r) return;
+  NW.sel = r.dataset.id; NW.mode = 'view'; NW.talk = null;
+  renderNetwork(true); nwDetail.scrollTop = 0;
+});
+document.getElementById('nwSeg').addEventListener('click', e => {
+  const b = e.target.closest('[data-filter]'); if (!b) return;
+  NW.filter = b.dataset.filter; renderNwSide();
+});
+document.getElementById('nwSort').addEventListener('click', e => {
+  const b = e.target.closest('[data-sort]'); if (!b) return;
+  NW.sort = b.dataset.sort; renderNwSide();
+});
+document.getElementById('nwSearch').addEventListener('input', e => { NW.q = e.target.value; renderNwSide(); });
+document.getElementById('nwStrip').addEventListener('click', () => openNetwork());
+document.getElementById('nwNew').addEventListener('click', () => openNetwork(null, 'new'));
+document.getElementById('nwAdd').addEventListener('click', () => { openNetwork(null, 'new'); });
+document.getElementById('nwClose').addEventListener('click', closeNetwork);
+nwScrim.addEventListener('click', closeNetwork);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !nwEl.classList.contains('on')) return;
+  if (NW.mode !== 'view' || NW.talk){ NW.mode = 'view'; NW.talk = null; renderNetwork(true); }
+  else closeNetwork();
+});
+
+/* ============================================================
    SETTINGS — profile name, what's on screen, data & backups
    ============================================================ */
-/* { name?, hide:{ notes?, deadlines?, mindmaps?, clock?, focus? } } under a reserved key, so it
+/* { name?, hide:{ notes?, deadlines?, mindmaps?, network?, clock?, focus? } } under a reserved key, so it
    travels with the log. Hiding a part never touches its data — turning it back on brings it back. */
 const PREF_KEY = '_prefs';
 const prefs = () => (DB[PREF_KEY] && typeof DB[PREF_KEY] === 'object') ? DB[PREF_KEY] : {};
@@ -6089,7 +6604,8 @@ const PERSON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 const SHOW = [
   { k:'notes',     t:'Notes column',  d:'Sticky notes on the left' },
   { k:'deadlines', t:'Deadlines',     d:'The top of the right column' },
-  { k:'mindmaps',  t:'Mind maps',     d:'The bottom of the right column' },
+  { k:'mindmaps',  t:'Mind maps',     d:'Under the deadlines' },
+  { k:'network',   t:'Network',       d:'The bottom of the right column' },
   { k:'clock',     t:'Flip clock',    d:'Under the calendar' },
   { k:'focus',     t:'Focus timer',   d:'The tile beside the clock' },
 ];
@@ -6148,6 +6664,7 @@ function applyPrefs(){
   root.classList.toggle('hide-notes', !!h.notes);
   root.classList.toggle('hide-dl', !!h.deadlines);
   root.classList.toggle('hide-mm', !!h.mindmaps);
+  root.classList.toggle('hide-nw', !!h.network);
   root.classList.toggle('hide-clock', !!h.clock);
   root.classList.toggle('hide-focus', !!h.focus);
   applyTheme();
@@ -7770,6 +8287,7 @@ window.addEventListener('resize', ()=>{
 applyPrefs();
 renderCalendar();
 renderDeadlines();
+renderNetwork();
 renderNotes();
 renderSmsBadge();
 fcTick(false); fcSchedule();
@@ -7798,6 +8316,7 @@ setInterval(()=>{
     rolloverKey = k;
     renderCalendar();
     renderDeadlines();                   // "in 2 days" becomes "tomorrow"
+    renderNetwork();                     // "yesterday" becomes "2 days ago"
     if (PHONE && ptab === 'today') openSheet(today());
     if (currentView === 'analytics') renderAnalytics();
     queueCsvWrite();                     // yesterday's score is now final

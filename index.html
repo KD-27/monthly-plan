@@ -1222,7 +1222,78 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .nw-row-when{ flex:none; font-size:11px; color:var(--ink-3); }
 .nw-list .dl-empty{ color:var(--ink-3); }
 
-.nw-detail{ flex:1; min-width:0; overflow-y:auto; overscroll-behavior:contain; padding:26px 32px 32px; }
+.nw-detail{ flex:1; min-width:0; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:26px 32px 32px; }
+/* the middle: tabs on top (the graph, then each person opened), the graph or a person below */
+.nw-center{ flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
+.nw-center.show-graph .nw-detail{ display:none; }
+.nw-center:not(.show-graph) .nw-graph{ display:none; }
+.nw-tabs{ flex:none; display:flex; align-items:flex-end; gap:2px; padding:8px 12px 0; overflow-x:auto; scrollbar-width:none;
+  border-bottom:1px solid var(--line); background:var(--surface-2); }
+.nw-tabs::-webkit-scrollbar{ display:none; }
+.nw-tab{ flex:none; display:flex; align-items:center; gap:7px; max-width:210px; padding:7px 8px 8px 12px; margin-bottom:-1px;
+  border:1px solid transparent; border-bottom:0; border-radius:10px 10px 0 0; font-size:12.5px; font-weight:600; color:var(--ink-3);
+  cursor:pointer; transition:background .15s, color .15s; }
+.nw-tab:hover{ background:var(--hover); color:var(--ink-2); }
+.nw-tab.on{ background:var(--surface); border-color:var(--line); color:var(--ink); }
+.nw-tab.graph{ padding-right:12px; }
+.nw-tab .nw-av{ width:20px; height:20px; font-size:8.5px; }
+.nw-tab b{ font-weight:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nw-tab-x{ flex:none; width:20px; height:20px; display:grid; place-items:center; border-radius:6px; color:var(--ink-3); }
+.nw-tab-x:hover{ background:var(--hover); color:var(--ink); }
+.nw-mapbtn{ display:none; }
+
+/* the graph: people (one colour) linked to their tags (another) and to Friend / Family / Work / Other */
+.nw-graph{ position:relative; flex:1; min-height:0; overflow:hidden; background:var(--surface); }
+.ng{ display:block; width:100%; height:100%; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+.ng.panning{ cursor:grabbing; }
+.ng-l{ stroke:var(--line-2); stroke-width:1.4; transition:stroke .15s, opacity .15s; }
+.ng-n{ cursor:pointer; transition:opacity .15s; }
+.ng-n circle{ stroke:var(--surface); stroke-width:2; transition:r .15s; }
+.ng-n.p circle{ fill:var(--cat-1); }
+.ng-n.t circle{ fill:var(--cat-2); }
+.ng-n.k circle{ fill:var(--surface); stroke:var(--cat-2); stroke-width:3; }
+/* labels keep their size on screen whatever the zoom (--ngk is the zoom) */
+.ng-n text{ font-size:calc(11.5px / var(--ngk, 1)); font-weight:550; fill:var(--ink-2); text-anchor:middle; pointer-events:none;
+  paint-order:stroke; stroke:var(--surface); stroke-width:calc(3.5px / var(--ngk, 1)); stroke-linejoin:round; transition:opacity .15s; }
+.ng-n.t text, .ng-n.k text{ font-weight:700; fill:var(--ink); }
+.ng.quiet .ng-n.p text, .ng.quiet-t .ng-n.t text{ opacity:0; }   /* a big network, zoomed out: names on hover (NG_NAMES_UPTO) */
+.ng.hov .ng-n, .ng.hov .ng-l{ opacity:.18; }
+.ng.hov .ng-n.hl, .ng.hov .ng-l.hl{ opacity:1; }
+.ng.hov .ng-l.hl{ stroke:var(--ink-3); }
+.ng.hov .ng-n.hl text{ opacity:1; }
+.ng-n.dim, .ng-l.dim{ opacity:.13; }
+.ng-n.sel circle{ stroke:var(--ink); }
+.ng-tip{ position:absolute; z-index:2; max-width:260px; padding:7px 11px; border-radius:10px; pointer-events:none;
+  background:var(--ink); color:var(--on-ink); font-size:12.5px; line-height:1.35; box-shadow:var(--shadow-md);
+  opacity:0; transform:translate(-50%, calc(-100% - 12px)); transition:opacity .12s; }
+.ng-tip.on{ opacity:1; }
+.ng-tip b{ display:block; font-weight:650; }
+.ng-tip em{ display:block; font-style:normal; opacity:.75; font-size:11.5px; }
+.ng-legend{ position:absolute; left:14px; bottom:12px; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11.5px; color:var(--ink-2); pointer-events:none; }
+.ng-legend span{ display:flex; align-items:center; gap:6px; }
+.ng-legend i{ width:10px; height:10px; border-radius:50%; }
+.ng-legend .lg-p{ background:var(--cat-1); }
+.ng-legend .lg-t{ background:var(--cat-2); }
+.ng-legend .lg-k{ border:2.5px solid var(--cat-2); width:11px; height:11px; }
+.ng-hint{ position:absolute; right:14px; bottom:12px; font-size:11px; color:var(--ink-3); pointer-events:none; }
+.ng-empty{ position:absolute; inset:0; display:none; place-items:center; text-align:center; padding:24px; color:var(--ink-3); font-size:13.5px; line-height:1.6; pointer-events:none; }
+.ng-empty.on{ display:grid; }
+.ng-empty b{ display:block; font-size:17px; color:var(--ink); margin-bottom:4px; }
+.nw-gback{ display:none; }
+.ng-play{ position:absolute; z-index:2; top:12px; right:14px; display:flex; align-items:center; gap:7px; padding:7px 14px 7px 12px;
+  border-radius:99px; font-size:12.5px; font-weight:650; color:var(--ink); background:var(--surface-2); border:1px solid var(--line);
+  box-shadow:var(--shadow-sm); transition:background .15s, transform .2s var(--spring); }
+.ng-play:hover{ background:var(--hover); }
+.ng-play:active{ transform:scale(.96); }
+.ng-play[disabled]{ opacity:.6; pointer-events:none; }
+/* Animate: nodes pop in one at a time, then each link draws itself from one end to the other */
+.ng.pre .ng-n:not(.in), .ng.pre .ng-l:not(.in){ opacity:0; }
+.ng.pre .ng-n.in circle{ animation:ngPop .5s var(--spring) both; transform-box:fill-box; transform-origin:center; }
+.ng.pre .ng-n.in text{ animation:ngFade .4s .12s ease both; }
+.ng.pre .ng-l{ stroke-dasharray:1; stroke-dashoffset:1; }
+.ng.pre .ng-l.in{ stroke-dashoffset:0; transition:stroke-dashoffset .55s var(--ease-out); }
+@keyframes ngPop{ from{ transform:scale(0); } to{ transform:scale(1); } }
+@keyframes ngFade{ from{ opacity:0; } to{ opacity:1; } }
 .nw-back{ display:none; }
 .nw-d-head{ display:flex; align-items:center; gap:16px; margin-bottom:24px; }
 .nw-d-id{ flex:1; min-width:0; }
@@ -1255,6 +1326,11 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .nw-in{ width:100%; padding:8px 11px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface);
   font:inherit; font-size:13.5px; color:var(--ink); resize:vertical; }
 .nw-in::placeholder{ color:var(--ink-3); }
+/* the long boxes grow with what's in them (nwGrow), from a roomy start up to most of the window */
+textarea.nw-in{ line-height:1.5; max-height:62vh; overflow-y:auto; }
+textarea.nw-in[name=about]{ min-height:200px; }
+textarea.nw-in[name=reach]{ min-height:130px; }
+textarea.nw-in[name=text]{ min-height:150px; }
 .nw-tform{ display:flex; flex-direction:column; gap:8px; padding:12px; margin-bottom:18px; border-radius:var(--r-md); background:var(--surface-2); border:1px solid var(--line); }
 .nw-tform-row{ display:flex; align-items:center; gap:8px; }
 .nw-tform-row .nw-in[type=date]{ width:160px; flex:none; }
@@ -1756,9 +1832,16 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 :root.phone .nw{ inset:0; border-radius:0; }
 :root.phone .nw .mm-bar{ padding-top:calc(13px + env(safe-area-inset-top)); }
 :root.phone .nw-side{ width:auto; flex:1; border-right:0; }
-:root.phone .nw-detail{ display:none; padding:14px 16px 28px; }
+:root.phone .nw-detail{ padding:14px 16px 28px; }
+:root.phone .nw-center{ display:none; }
 :root.phone .nw.has-sel .nw-side{ display:none; }
-:root.phone .nw.has-sel .nw-detail{ display:block; }
+:root.phone .nw.has-sel .nw-center{ display:flex; }
+:root.phone .nw-tabs{ display:none; }
+:root.phone .nw-mapbtn{ display:flex; align-items:center; gap:8px; margin:0 12px 8px; padding:10px 12px; border-radius:var(--r-md);
+  font-size:13.5px; font-weight:600; color:var(--ink); background:var(--surface); border:1px solid var(--line); }
+:root.phone .nw-gback{ display:inline-flex; position:absolute; z-index:2; top:10px; left:12px; margin:0; background:var(--surface); box-shadow:var(--shadow-sm); }
+:root.phone .ng-hint{ display:none; }
+:root.phone .ng-legend{ right:14px; }
 :root.phone .nw-back{ display:inline-flex; align-items:center; gap:4px; margin:0 0 12px -4px; padding:6px 8px; border-radius:99px; font-size:13.5px; font-weight:600; color:var(--ink-2); }
 :root.phone .nw-d-head{ gap:12px; margin-bottom:18px; }
 :root.phone .nw-av.lg{ width:48px; height:48px; font-size:17px; }
@@ -1977,9 +2060,27 @@ body.cal-view .app{ width:max-content; max-width:100%; }
         <div class="dl-seg nw-seg" id="nwSeg" role="tablist"></div>
         <div class="nw-sort" id="nwSort"></div>
       </div>
+      <button class="nw-mapbtn" id="nwMapBtn" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.3 6.6l7.4 1M7.2 8.2l1.9 7.6M16.6 10l-4.9 6.3"/></svg>
+        See how everyone connects</button>
       <div class="nw-list" id="nwList"></div>
     </div>
-    <div class="nw-detail" id="nwDetail"></div>
+    <div class="nw-center show-graph" id="nwCenter">
+      <div class="nw-tabs" id="nwTabs" role="tablist" aria-label="Open people"></div>
+      <div class="nw-graph" id="nwGraph">
+        <button class="nw-back nw-gback" type="button" id="nwGraphBack">‹ People</button>
+        <svg class="ng" id="nwSvg" aria-label="Your people and their tags, linked"></svg>
+        <div class="ng-tip" id="nwTip" role="status"></div>
+        <button class="ng-play" id="nwPlay" type="button" title="Draw the network again, one node and link at a time">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg><span>Animate</span></button>
+        <div class="ng-legend" aria-hidden="true">
+          <span><i class="lg-p"></i>Person</span><span><i class="lg-t"></i>Tag</span><span><i class="lg-k"></i>Friend · Family · Work · Other</span>
+        </div>
+        <div class="ng-hint">Drag to move · scroll to zoom · double-click to fit · click a person to open, a tag to filter</div>
+        <div class="ng-empty" id="nwGraphEmpty"></div>
+      </div>
+      <div class="nw-detail" id="nwDetail"></div>
+    </div>
   </div>
 </div>
 
@@ -2972,10 +3073,10 @@ function seedDemo(){
       reach:['+94 70 000 0000', 'friend@example.com', 'Instagram: @sample.friend', 'https://example.com'],
       talks:[{ id:'t1', date:key(addDays(today(), -2)), text:'Coffee. Talked about the new app layout; they suggested fewer colours.' },
              { id:'t2', date:key(addDays(today(), -21)), text:'Quick call about the trip in March.' }] },
-    { id:'demoP2', name:'Example Mentor', role:'Engineering lead', kind:'work', added:key(addDays(today(), -30)),
+    { id:'demoP2', name:'Example Mentor', role:'Engineering lead', kind:'work', tags:['University', 'Engineering'], added:key(addDays(today(), -30)),
       about:'Happy to review a CV once a quarter.', reach:['LinkedIn: example.mentor'],
       talks:[{ id:'t3', date:key(addDays(today(), -12)), text:'Monthly catch-up. Follow up with the reading list.' }] },
-    { id:'demoP3', name:'Demo Cousin', kind:'family', added:key(addDays(today(), -10)), reach:['077 000 0000'], talks:[] },
+    { id:'demoP3', name:'Demo Cousin', kind:'family', tags:['Hometown'], added:key(addDays(today(), -10)), reach:['077 000 0000'], talks:[] },
   ];
   // a few bank texts as the bridge would keep them: two counted, one skipped, three waiting
   const k0 = key(today()), k1 = key(addDays(today(), -1));
@@ -6291,7 +6392,8 @@ const NW_KINDS = { friend:'Friend', family:'Family', work:'Work', other:'Other' 
 const nwEl = document.getElementById('nw'), nwScrim = document.getElementById('nwScrim');
 const nwList = document.getElementById('nwList'), nwDetail = document.getElementById('nwDetail');
 /* sel: the person shown · mode: view | edit | new · talk: the conversation being edited */
-const NW = { sel:null, mode:'view', filter:'all', sort:'recent', q:'', talk:null };
+const NW = { sel:null, mode:'view', filter:'all', sort:'recent', q:'', talk:null, tabs:[], map:false };
+const nwCenter = document.getElementById('nwCenter');
 
 const nwLast = p => (p.talks || []).reduce((m, t) => t.date > m ? t.date : m, '');
 const nwTalks = p => (p.talks || []).slice().sort((a, b) => b.date < a.date ? -1 : b.date > a.date ? 1 : 0);
@@ -6460,14 +6562,290 @@ function renderNwWindow(force){
   renderNwSide();
   if (!force && NW.mode !== 'view' && nwDetail.querySelector('.nw-form')) return;
   if (NW.sel && !nwFind(NW.sel)){ NW.sel = null; if (NW.mode === 'edit') NW.mode = 'view'; }
-  if (!NW.sel && NW.mode === 'view' && !PHONE){ const first = nwShown()[0]; if (first) NW.sel = first.id; }
+  NW.tabs = NW.tabs.filter(id => nwFind(id));
   const p = NW.sel && nwFind(NW.sel);
-  nwEl.classList.toggle('has-sel', !!p || NW.mode === 'new');
+  const graph = !p && NW.mode !== 'new';
+  nwEl.classList.toggle('has-sel', !!p || NW.mode === 'new' || (PHONE && NW.map));
+  nwCenter.classList.toggle('show-graph', graph);
+  renderNwTabs();
   if (NW.mode === 'new') nwDetail.innerHTML = nwFormHTML(null);
   else if (p && NW.mode === 'edit') nwDetail.innerHTML = nwFormHTML(p);
   else if (p) nwDetail.innerHTML = nwViewHTML(p);
-  else nwDetail.innerHTML = `<div class="nw-welcome"><div><b>Your network</b>Friends, family and the contacts that matter —<br>what they do, how to reach them, and what you last talked about.</div></div>`;
+  else nwDetail.innerHTML = '';
+  nwDetail.querySelectorAll('textarea.nw-in').forEach(nwGrow);
+  if (graph) nwGraph();
   renderNwSide();                        // the highlighted row follows the selection
+}
+/* ---- tabs: the graph is always first; each person opened gets one, closed with × ---- */
+function nwOpenTab(id){
+  if (!NW.tabs.includes(id)) NW.tabs.push(id);
+  NW.sel = id; NW.map = false;
+}
+function renderNwTabs(){
+  const el = document.getElementById('nwTabs');
+  const graphOn = !NW.sel && NW.mode !== 'new';
+  el.innerHTML = `<div class="nw-tab graph${graphOn ? ' on' : ''}" role="tab" aria-selected="${graphOn}" data-tab="">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.3 6.6l7.4 1M7.2 8.2l1.9 7.6M16.6 10l-4.9 6.3"/></svg>
+      <b>Network</b></div>`
+    + NW.tabs.map(id => { const p = nwFind(id); if (!p) return ''; const on = NW.sel === id && NW.mode !== 'new';
+      return `<div class="nw-tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" data-tab="${id}" title="${escHtml(p.name)}">${nwAvatar(p)}<b>${escHtml(p.name)}</b>
+        <button type="button" class="nw-tab-x" data-close="${id}" aria-label="Close ${escHtml(p.name)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>`; }).join('')
+    + (NW.mode === 'new' ? `<div class="nw-tab on" role="tab" aria-selected="true"><b>New person</b></div>` : '');
+}
+document.getElementById('nwTabs').addEventListener('click', e => {
+  const x = e.target.closest('[data-close]');
+  if (x){
+    const id = x.dataset.close;
+    NW.tabs = NW.tabs.filter(t => t !== id);
+    if (NW.sel === id){ NW.sel = null; NW.mode = 'view'; NW.talk = null; }   // closing the open one: back to the graph
+    renderNetwork(true); return;
+  }
+  const t = e.target.closest('[data-tab]'); if (!t) return;
+  if (NW.mode === 'new' || NW.mode === 'edit') NW.mode = 'view';
+  NW.sel = t.dataset.tab || null; NW.talk = null;
+  renderNetwork(true); nwDetail.scrollTop = 0;
+});
+// middle-click closes a tab, as in a browser
+document.getElementById('nwTabs').addEventListener('auxclick', e => {
+  const t = e.target.closest('[data-tab]'); if (e.button !== 1 || !t || !t.dataset.tab) return;
+  e.preventDefault(); t.querySelector('[data-close]').click();
+});
+document.getElementById('nwMapBtn').addEventListener('click', () => { NW.map = true; NW.sel = null; NW.mode = 'view'; renderNetwork(true); });
+document.getElementById('nwGraphBack').addEventListener('click', () => { NW.map = false; renderNetwork(true); });
+
+/* ---- the graph: people, tags and kinds as nodes; a person is linked to each of their tags and to their
+   kind, so people who share a tag sit around it. A small force layout (repel, spring, pull to the middle),
+   drawn in SVG; positions are kept between redraws so nothing jumps when one person is added. */
+/* the physics: repel (nodes push apart), spring (link tension toward its rest length), gravity (pull to the
+   middle), keep (velocity kept each frame — the rest is lost to air resistance, so a plucked string swings, then settles) */
+const NGF = { repel:2000, spring:0.035, gravity:0.012, keep:0.82 };
+/* past these, labels hide (zoom in or hover to read them): people's names past NG_NAMES_UPTO people,
+   tag names past NG_TAGS_UPTO tags. Friend / Family / Work / Other always keep theirs. */
+const NG_NAMES_UPTO = 25, NG_TAGS_UPTO = 40, NG_READ_AT = 1.4;
+const NG = { nodes:[], links:[], byId:new Map(), pos:new Map(), sig:'', k:1, tx:0, ty:0, user:false,
+             alpha:0, raf:0, hover:null, drag:null, w:0, h:0, timers:[] };
+const nwSvg = document.getElementById('nwSvg'), nwTip = document.getElementById('nwTip');
+const SVGNS = 'http://www.w3.org/2000/svg';
+function nwGraphData(){
+  const nodes = [], links = [], tags = new Map();
+  const add = (id, type, label, sub) => { let n = tags.get(id); if (!n){ n = { id, type, label, sub, deg:0 }; tags.set(id, n); nodes.push(n); } return n; };
+  for (const p of nwAll()){
+    const me = { id:'p:' + p.id, type:'p', label:p.name, sub:p.role || '', pid:p.id, deg:0 }; nodes.push(me);
+    const kind = add('k:' + (p.kind || 'other'), 'k', NW_KINDS[p.kind] || 'Other');
+    links.push({ a:me.id, b:kind.id }); kind.deg++; me.deg++;
+    for (const t of p.tags || []){
+      const n = add('t:' + t.toLowerCase(), 't', t);
+      links.push({ a:me.id, b:n.id }); n.deg++; me.deg++;
+    }
+  }
+  return { nodes, links };
+}
+const ngR = n => n.type === 'p' ? 7 : Math.min(18, 7 + 2.4 * Math.sqrt(n.deg));
+function nwGraph(){
+  const { nodes, links } = nwGraphData();
+  const sig = nodes.map(n => n.id + '|' + n.label).join(',') + '#' + links.map(l => l.a + '>' + l.b).join(',');
+  document.getElementById('nwGraphEmpty').innerHTML = nodes.length ? '' : `<div><b>Your network</b>Add people and tag them (school, work, a city…) —<br>everyone who shares a tag gathers around it here.</div>`;
+  document.getElementById('nwGraphEmpty').classList.toggle('on', !nodes.length);
+  ngSize();
+  if (sig !== NG.sig){
+    NG.sig = sig; NG.nodes = nodes; NG.links = links; NG.byId = new Map(nodes.map(n => [n.id, n]));
+    // a new node starts beside something it links to, or on a ring around the middle
+    nodes.forEach((n, i) => {
+      if (NG.pos.has(n.id)) return;
+      const l = links.find(l => (l.a === n.id && NG.pos.has(l.b)) || (l.b === n.id && NG.pos.has(l.a)));
+      const at = l && NG.pos.get(l.a === n.id ? l.b : l.a), a = i * 2.4;
+      NG.pos.set(n.id, at ? { x: at.x + Math.cos(a) * 30, y: at.y + Math.sin(a) * 30, vx:0, vy:0 }
+                          : { x: Math.cos(a) * (60 + i * 6), y: Math.sin(a) * (60 + i * 6), vx:0, vy:0 });
+    });
+    ngBuild(); ngHeat(1);
+  } else { ngDraw(); ngHeat(0.12); }
+  nwGraphDim();
+}
+function ngSize(){
+  const r = nwSvg.getBoundingClientRect(); NG.w = r.width || 600; NG.h = r.height || 400;
+  nwSvg.setAttribute('viewBox', `0 0 ${NG.w} ${NG.h}`);
+}
+function ngBuild(){
+  nwSvg.innerHTML = '';
+  const vp = document.createElementNS(SVGNS, 'g'); vp.id = 'ngVp';
+  const lg = document.createElementNS(SVGNS, 'g'), ng = document.createElementNS(SVGNS, 'g');
+  for (const l of NG.links){ const e = document.createElementNS(SVGNS, 'line'); e.setAttribute('class', 'ng-l'); e.setAttribute('pathLength', '1'); l.el = e; lg.appendChild(e); }
+  // people on top of the tag hubs, so a crowded tag never hides a face
+  for (const n of [...NG.nodes].sort((a, b) => (a.type === 'p') - (b.type === 'p'))){
+    const g = document.createElementNS(SVGNS, 'g'); g.setAttribute('class', 'ng-n ' + n.type); g.dataset.node = n.id;
+    const c = document.createElementNS(SVGNS, 'circle'); c.setAttribute('r', ngR(n));
+    const t = document.createElementNS(SVGNS, 'text'); t.textContent = n.label; t.setAttribute('y', ngR(n) + 14);
+    g.append(c, t); n.el = g; ng.appendChild(g);
+  }
+  vp.append(lg, ng); nwSvg.appendChild(vp);
+  ngDraw();
+}
+/** On screen: the window open, the graph showing (on the phone, the map open), the app in front. */
+const ngLive = () => nwEl.classList.contains('on') && nwCenter.classList.contains('show-graph') && !document.hidden && (!PHONE || nwEl.classList.contains('has-sel'));
+function ngHeat(a){ NG.alpha = Math.max(NG.alpha, a); if (!NG.raf && ngLive()) NG.raf = requestAnimationFrame(ngTick); }
+document.addEventListener('visibilitychange', () => { if (ngLive()) ngHeat(0.05); });
+function ngTick(){
+  NG.raf = 0;
+  const N = NG.nodes, P = N.map(n => NG.pos.get(n.id));
+  for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++){         // everyone pushes everyone away
+    const a = P[i], b = P[j]; let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+    if (d2 < 1){ dx = Math.random() - .5; dy = Math.random() - .5; d2 = 1; }
+    const ca = N[i].type === 'p' ? 1 : 2.6, cb = N[j].type === 'p' ? 1 : 2.6;
+    const d = Math.sqrt(d2), f = Math.min(NGF.repel * ca * cb / d2, 10);
+    a.vx -= dx / d * f; a.vy -= dy / d * f; b.vx += dx / d * f; b.vy += dy / d * f;
+  }
+  for (const l of NG.links){                       // links are strings: stretched, they pull both ends together
+    const a = NG.pos.get(l.a), b = NG.pos.get(l.b), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+    const f = (d - (NG.byId.get(l.b).type === 'k' ? 120 : 85)) * NGF.spring;
+    a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+  }
+  const now = performance.now();
+  P.forEach((p, i) => {
+    const d = NG.drag;
+    if (d && d.id === N[i].id && d.wx != null){
+      // the dragged node trails the pointer a little (it has weight); what it moved last is its fling when let go
+      const nx = p.x + (d.wx - p.x) * 0.35, ny = p.y + (d.wy - p.y) * 0.35;
+      p.vx = nx - p.x; p.vy = ny - p.y; p.x = nx; p.y = ny; return;
+    }
+    // while something is held, the pull to the middle eases off, so the strings can tow a whole cluster
+    const g = NG.drag && NG.drag.wx != null ? NGF.gravity * 0.25 : NGF.gravity;
+    p.vx -= p.x * g; p.vy -= p.y * g;
+    // alive: each node drifts on its own slow wave, too small to break the layout
+    const ph = (p.ph ??= Math.random() * 6.3);
+    p.vx += Math.sin(now * 0.0009 + ph) * 0.03; p.vy += Math.cos(now * 0.0007 + ph * 1.3) * 0.03;
+    p.vx *= NGF.keep; p.vy *= NGF.keep;                                                // air resistance: swings die down
+    const sp = Math.hypot(p.vx, p.vy); if (sp > 40){ p.vx *= 40 / sp; p.vy *= 40 / sp; }
+    p.x += p.vx; p.y += p.vy;
+  });
+  NG.alpha = NG.alpha * 0.97;
+  if (!NG.user && NG.alpha > 0.04) ngFit();
+  ngDraw();
+  if (ngLive()) NG.raf = requestAnimationFrame(ngTick);
+}
+/** Until I pan or zoom, the view keeps the whole graph in sight. */
+function ngFit(){
+  if (!NG.nodes.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of NG.nodes){ const p = NG.pos.get(n.id); x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const pad = 70, k = Math.min(1.6, (NG.w - pad * 2) / Math.max(1, x1 - x0), (NG.h - pad * 2 - 30) / Math.max(1, y1 - y0));
+  NG.k = Math.max(0.3, k); NG.tx = -(x0 + x1) / 2 * NG.k; NG.ty = -(y0 + y1) / 2 * NG.k - 12;
+}
+function ngDraw(){
+  const vp = document.getElementById('ngVp'); if (!vp) return;
+  vp.setAttribute('transform', `translate(${NG.w / 2 + NG.tx} ${NG.h / 2 + NG.ty}) scale(${NG.k})`);
+  nwSvg.style.setProperty('--ngk', NG.k.toFixed(3));
+  for (const l of NG.links){ const a = NG.pos.get(l.a), b = NG.pos.get(l.b);
+    l.el.setAttribute('x1', a.x); l.el.setAttribute('y1', a.y); l.el.setAttribute('x2', b.x); l.el.setAttribute('y2', b.y); }
+  for (const n of NG.nodes){ const p = NG.pos.get(n.id); n.el.setAttribute('transform', `translate(${p.x} ${p.y})`); }
+  // with many people, names show on hover until zoomed in
+  const close = NG.k >= NG_READ_AT;
+  nwSvg.classList.toggle('quiet', !close && NG.nodes.filter(n => n.type === 'p').length > NG_NAMES_UPTO);
+  nwSvg.classList.toggle('quiet-t', !close && NG.nodes.filter(n => n.type === 't').length > NG_TAGS_UPTO);
+  if (NG.hover) ngTip(NG.hover);
+}
+/** The search and the Friend / Family… filter fade everyone they leave out (and tags none of the rest carry). */
+function nwGraphDim(){
+  if (!NG.nodes.length) return;
+  const all = nwAll(), shown = new Set(nwShown().map(p => 'p:' + p.id)), every = shown.size === all.length;
+  const lit = new Set(shown);
+  if (!every) NG.links.forEach(l => { if (shown.has(l.a)) lit.add(l.b); });
+  NG.nodes.forEach(n => n.el.classList.toggle('dim', !every && !lit.has(n.id)));
+  NG.links.forEach(l => l.el.classList.toggle('dim', !every && !shown.has(l.a)));
+  NG.nodes.forEach(n => n.el.classList.toggle('sel', n.pid != null && n.pid === NW.sel));
+}
+function ngHover(id){
+  NG.hover = id;
+  nwSvg.classList.toggle('hov', !!id);
+  const near = new Set(id ? [id] : []);
+  NG.links.forEach(l => { const on = !!id && (l.a === id || l.b === id); l.el.classList.toggle('hl', on); if (on){ near.add(l.a); near.add(l.b); } });
+  NG.nodes.forEach(n => n.el.classList.toggle('hl', near.has(n.id)));
+  if (id) ngTip(id); else nwTip.classList.remove('on');
+}
+function ngTip(id){
+  const n = NG.byId.get(id), p = n && NG.pos.get(id); if (!n) return;
+  const who = n.type === 'p' ? null : NG.links.filter(l => l.b === id).length;
+  nwTip.innerHTML = `<b>${escHtml(n.label)}</b><em>${n.type === 'p' ? escHtml(n.sub || NW_KINDS[(nwFind(n.pid) || {}).kind] || '')
+    : `${n.type === 't' ? 'Tag' : 'Kind'} · ${who} ${who === 1 ? 'person' : 'people'}`}</em>`;
+  nwTip.style.left = (NG.w / 2 + NG.tx + p.x * NG.k) + 'px';
+  nwTip.style.top = (NG.h / 2 + NG.ty + (p.y - ngR(n)) * NG.k) + 'px';
+  nwTip.classList.add('on');
+}
+// drag a node to move it, drag the background to pan, scroll to zoom; a tap on a node opens it
+const ngWorld = e => { const r = nwSvg.getBoundingClientRect();
+  return { x: (e.clientX - r.left - NG.w / 2 - NG.tx) / NG.k, y: (e.clientY - r.top - NG.h / 2 - NG.ty) / NG.k }; };
+nwSvg.addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-node]');
+  nwSvg.setPointerCapture(e.pointerId);
+  NG.drag = { id: g ? g.dataset.node : null, x: e.clientX, y: e.clientY, tx: NG.tx, ty: NG.ty, moved: 0 };
+  if (!g) nwSvg.classList.add('panning');
+});
+nwSvg.addEventListener('pointermove', e => {
+  const d = NG.drag;
+  if (!d){ const g = e.target.closest('[data-node]'); const id = g ? g.dataset.node : null; if (id !== NG.hover) ngHover(id); return; }
+  d.moved = Math.max(d.moved, Math.hypot(e.clientX - d.x, e.clientY - d.y));
+  if (d.moved < 4) return;
+  if (d.id){ const w = ngWorld(e); d.wx = w.x; d.wy = w.y; NG.user = true; nwTip.classList.remove('on'); ngHeat(0.35); }
+  else { NG.tx = d.tx + e.clientX - d.x; NG.ty = d.ty + e.clientY - d.y; NG.user = true; ngDraw(); }
+});
+const ngUp = e => {
+  const d = NG.drag; NG.drag = null; nwSvg.classList.remove('panning');
+  if (!d || d.moved >= 4 || !d.id) return;
+  const n = NG.byId.get(d.id); if (!n) return;
+  ngHover(null);
+  if (n.type === 'p'){ nwOpenTab(n.pid); NW.mode = 'view'; NW.talk = null; renderNetwork(true); nwDetail.scrollTop = 0; }
+  else {                                   // a tag or kind: show just those people
+    if (n.type === 'k'){ const k = n.id.slice(2); NW.filter = NW.filter === k ? 'all' : k; }
+    else { NW.q = NW.q.toLowerCase() === n.label.toLowerCase() ? '' : n.label; NW.filter = 'all'; document.getElementById('nwSearch').value = NW.q; }
+    renderNwSide(); nwGraphDim();
+  }
+};
+nwSvg.addEventListener('pointerup', ngUp);
+nwSvg.addEventListener('pointercancel', () => { NG.drag = null; nwSvg.classList.remove('panning'); });
+nwSvg.addEventListener('pointerleave', () => { if (!NG.drag) ngHover(null); });
+nwSvg.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = nwSvg.getBoundingClientRect(), mx = e.clientX - r.left - NG.w / 2, my = e.clientY - r.top - NG.h / 2;
+  const k = Math.min(3, Math.max(0.25, NG.k * Math.exp(-e.deltaY * 0.0015)));
+  NG.tx = mx - (mx - NG.tx) * k / NG.k; NG.ty = my - (my - NG.ty) * k / NG.k; NG.k = k; NG.user = true;
+  ngDraw();
+}, { passive: false });
+/** Animate: the graph builds itself — nodes appear one at a time (outward from the busiest tag), then the links. */
+function ngAnimate(){
+  if (!NG.nodes.length) return;
+  NG.timers.forEach(clearTimeout); NG.timers = [];
+  const btn = document.getElementById('nwPlay'); btn.disabled = true;
+  NG.nodes.forEach(n => n.el.classList.remove('in')); NG.links.forEach(l => l.el.classList.remove('in'));
+  nwSvg.classList.add('pre'); ngHover(null);
+  // breadth-first from the most-linked node, so each node appears beside one already there
+  const adj = new Map(NG.nodes.map(n => [n.id, []]));
+  NG.links.forEach(l => { adj.get(l.a).push(l.b); adj.get(l.b).push(l.a); });
+  const order = [], seen = new Set();
+  for (const start of [...NG.nodes].sort((a, b) => b.deg - a.deg)){
+    if (seen.has(start.id)) continue;
+    const q = [start.id]; seen.add(start.id);
+    while (q.length){ const id = q.shift(); order.push(id); for (const m of adj.get(id)) if (!seen.has(m)){ seen.add(m); q.push(m); } }
+  }
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const links = [...NG.links].sort((a, b) => Math.max(rank.get(a.a), rank.get(a.b)) - Math.max(rank.get(b.a), rank.get(b.b)));
+  const step = Math.max(60, Math.min(260, 3200 / order.length)), lstep = Math.max(50, Math.min(200, 2600 / links.length));
+  order.forEach((id, i) => NG.timers.push(setTimeout(() => NG.byId.get(id).el.classList.add('in'), 200 + i * step)));
+  const t0 = 200 + order.length * step + 250;
+  links.forEach((l, i) => NG.timers.push(setTimeout(() => l.el.classList.add('in'), t0 + i * lstep)));
+  NG.timers.push(setTimeout(() => {
+    nwSvg.classList.remove('pre'); NG.nodes.forEach(n => n.el.classList.remove('in')); NG.links.forEach(l => l.el.classList.remove('in'));
+    btn.disabled = false; ngHeat(0.4);
+  }, t0 + links.length * lstep + 700));
+  NG.user = false; ngHeat(0.6);
+}
+document.getElementById('nwPlay').addEventListener('click', ngAnimate);
+nwSvg.addEventListener('dblclick', e => { if (e.target.closest('[data-node]')) return; NG.user = false; ngFit(); ngDraw(); });   // double-click: fit it all again
+new ResizeObserver(() => { if (!nwCenter.classList.contains('show-graph')) return; ngSize(); if (!NG.user) ngFit(); ngDraw(); }).observe(nwSvg);
+
+/** A text box as tall as its text (between its CSS min and max), so long notes are read and edited whole. */
+function nwGrow(t){
+  const fit = () => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; };
+  if (!t.dataset.grow){ t.dataset.grow = '1'; t.addEventListener('input', fit); }
+  requestAnimationFrame(fit);
 }
 function renderNetwork(force){
   renderNwRail();
@@ -6476,9 +6854,9 @@ function renderNetwork(force){
 const nwFocus = (sel, pick) => setTimeout(() => { const t = nwDetail.querySelector(sel); if (t){ t.focus(); if (pick) t.select(); } }, 60);
 
 function openNetwork(id, mode){
-  NW.mode = mode || 'view'; NW.talk = null;
-  if (id) NW.sel = id;
-  else if (PHONE && NW.mode === 'view') NW.sel = null;           // the phone opens on the list
+  NW.mode = mode || 'view'; NW.talk = null; NW.map = false;
+  if (id) nwOpenTab(id);
+  else if (NW.mode === 'view') NW.sel = null;                    // the graph (the phone: the list)
   nwScrim.classList.add('on'); nwEl.classList.add('on');
   document.body.style.overflow = 'hidden';
   renderNetwork(true);
@@ -6519,7 +6897,7 @@ nwDetail.addEventListener('submit', e => {
     if (about) p.about = about; else delete p.about;
     if (tags.length) p.tags = tags; else delete p.tags;
     const wasNew = NW.mode === 'new';
-    NW.sel = p.id; NW.mode = 'view';
+    nwOpenTab(p.id); NW.mode = 'view';
     save(); renderNetwork(true);
     toast(wasNew ? `Added ${name}` : 'Saved');
     if (wasNew) nwFocus('.nw-tform [name=text]');
@@ -6546,8 +6924,8 @@ nwDetail.addEventListener('click', e => {
   if (tag){                                    // a tag lists everyone who has it
     NW.q = tag.dataset.tag; NW.filter = 'all';
     document.getElementById('nwSearch').value = NW.q;
-    renderNwSide();
-    if (PHONE){ NW.sel = null; renderNwWindow(true); }
+    NW.sel = null; NW.mode = 'view'; NW.talk = null; NW.map = false;
+    renderNwWindow(true);
     return;
   }
   const c = e.target.closest('[data-copy]');
@@ -6559,7 +6937,7 @@ nwDetail.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act, p = nwFind(NW.sel);
   if (act === 'back' || act === 'discard'){       // edit → the person; new or a person → the list (phone)
-    if (NW.mode !== 'edit' && PHONE) NW.sel = null;
+    if (NW.mode !== 'edit' && PHONE){ NW.sel = null; NW.map = false; }
     NW.mode = 'view'; NW.talk = null; renderNetwork(true); return;
   }
   if (!p) return;
@@ -6567,6 +6945,7 @@ nwDetail.addEventListener('click', e => {
   else if (act === 'delp'){
     if (!nwArmed(a)) return;
     DB[NW_KEY] = nwAll().filter(x => x !== p);
+    NW.tabs = NW.tabs.filter(id => id !== p.id);
     NW.sel = null; save(); renderNetwork(true); toast(`Deleted ${p.name}`);
   }
   else if (act === 'untalk'){ NW.talk = null; renderNetwork(true); }
@@ -6581,18 +6960,18 @@ nwDetail.addEventListener('click', e => {
 });
 nwList.addEventListener('click', e => {
   const r = e.target.closest('.nw-row'); if (!r) return;
-  NW.sel = r.dataset.id; NW.mode = 'view'; NW.talk = null;
+  nwOpenTab(r.dataset.id); NW.mode = 'view'; NW.talk = null;
   renderNetwork(true); nwDetail.scrollTop = 0;
 });
 document.getElementById('nwSeg').addEventListener('click', e => {
   const b = e.target.closest('[data-filter]'); if (!b) return;
-  NW.filter = b.dataset.filter; renderNwSide();
+  NW.filter = b.dataset.filter; renderNwSide(); nwGraphDim();
 });
 document.getElementById('nwSort').addEventListener('click', e => {
   const b = e.target.closest('[data-sort]'); if (!b) return;
   NW.sort = b.dataset.sort; renderNwSide();
 });
-document.getElementById('nwSearch').addEventListener('input', e => { NW.q = e.target.value; renderNwSide(); });
+document.getElementById('nwSearch').addEventListener('input', e => { NW.q = e.target.value; renderNwSide(); nwGraphDim(); });
 document.getElementById('nwStrip').addEventListener('click', () => openNetwork());
 document.getElementById('nwNew').addEventListener('click', () => openNetwork(null, 'new'));
 document.getElementById('nwAdd').addEventListener('click', () => { openNetwork(null, 'new'); });
@@ -6601,6 +6980,7 @@ nwScrim.addEventListener('click', closeNetwork);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !nwEl.classList.contains('on')) return;
   if (NW.mode !== 'view' || NW.talk){ NW.mode = 'view'; NW.talk = null; renderNetwork(true); }
+  else if (NW.sel || NW.map){ NW.sel = null; NW.map = false; renderNetwork(true); }
   else closeNetwork();
 });
 

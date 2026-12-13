@@ -1180,9 +1180,6 @@ body.cal-view .app{ width:max-content; max-width:100%; }
   transition:background .2s, transform .22s var(--spring); }
 .nw-strip:hover{ background:#FCFDFF; }
 .nw-strip:active{ transform:scale(.98); }
-.nw-stack{ display:flex; flex:none; }
-.nw-stack .nw-av + .nw-av{ margin-left:-6px; }
-.nw-stack .nw-av{ box-shadow:0 0 0 2px #F5F8FC; }
 .nw-strip-t{ flex:1; min-width:0; }
 .nw-strip-t b{ display:block; font-size:13px; font-weight:600; color:var(--ink); }
 .nw-strip-t em{ display:block; font-style:normal; font-size:11.5px; line-height:1.35; color:var(--ink-3); margin-top:1px; }
@@ -1231,7 +1228,11 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .nw-d-id{ flex:1; min-width:0; }
 .nw-d-id h3{ margin:0; font-size:22px; font-weight:650; letter-spacing:-.02em; overflow-wrap:anywhere; }
 .nw-d-role{ font-size:14px; color:var(--ink-2); margin-top:2px; overflow-wrap:anywhere; }
-.nw-kind{ display:inline-block; margin-top:6px; padding:1px 9px; border-radius:99px; font-size:11px; font-weight:650;
+.nw-tags{ display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+.nw-tag{ padding:1px 9px; border-radius:99px; font-size:11px; font-weight:600; background:var(--surface); border:1px solid #BCCBDF; color:#4F6685;
+  transition:background .15s; }
+.nw-tag:hover{ background:var(--hover); }
+.nw-kind{ display:inline-block; padding:1px 9px; border-radius:99px; font-size:11px; font-weight:650;
   background:var(--surface-2); border:1px solid var(--line); color:var(--ink-2); }
 .nw-d-acts{ display:flex; gap:6px; flex:none; }
 .nw-grid{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:34px; align-items:start; }
@@ -1616,8 +1617,8 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 :root[data-theme="dark"] .nw-sec .dl-icon{ background:#263040; border-color:#3A475A; color:#CAD7EA; }
 :root[data-theme="dark"] .nw-sec .dl-icon:hover{ background:#2E3A4D; }
 :root[data-theme="dark"] .nw-strip{ background:rgba(230,240,255,.05); border-color:#323D4D; box-shadow:none; }
+:root[data-theme="dark"] .nw-tag{ border-color:#3A4A60; color:#A9BCD6; }
 :root[data-theme="dark"] .nw-strip:hover{ background:rgba(230,240,255,.09); }
-:root[data-theme="dark"] .nw-stack .nw-av{ box-shadow:0 0 0 2px #1C2129; }
 :root[data-theme="dark"] .nw-chev{ color:#7D90AD; }
 :root[data-theme="dark"] .nw-av{ background:color-mix(in srgb, var(--av-s) 30%, #1d1a16); border-color:color-mix(in srgb, var(--av-s) 55%, #1d1a16);
   color:color-mix(in srgb, var(--av-s) 40%, #fff); }
@@ -2966,7 +2967,7 @@ function seedDemo(){
   ];
   // three made-up people in the network
   DB['_network'] = [
-    { id:'demoP1', name:'Sample Friend', role:'Product designer at a studio', kind:'friend', added:key(addDays(today(), -40)),
+    { id:'demoP1', name:'Sample Friend', role:'Product designer at a studio', kind:'friend', tags:['University', 'Design'], added:key(addDays(today(), -40)),
       about:'Met at university. Good eye for layouts — ask before shipping anything visual.',
       reach:['+94 70 000 0000', 'friend@example.com', 'Instagram: @sample.friend', 'https://example.com'],
       talks:[{ id:'t1', date:key(addDays(today(), -2)), text:'Coffee. Talked about the new app layout; they suggested fewer colours.' },
@@ -6278,7 +6279,7 @@ window.addEventListener('resize', ()=>{ if (MM.map) mmFit(false); });
 /* ============================================================
    NETWORK — the people who matter, what they do, what was last said
    ============================================================ */
-/* [{ id, name, role?, kind:'friend'|'family'|'work'|'other', about?, reach:[line…],
+/* [{ id, name, role?, kind:'friend'|'family'|'work'|'other', tags?:[text…], about?, reach:[line…],
       talks:[{ id, date:'YYYY-MM-DD', text }], added, updated }] under a reserved key. Never scored.
    `reach` is kept as typed — one phone number, email, link or "Label: value" per line — and is
    only read into tappable links when shown, so nothing typed is ever lost to a parser. */
@@ -6306,10 +6307,10 @@ function nwAgo(k){
 }
 const nwDate = k => { const d = dateOfKey(k); return `${DOWS[d.getDay()].slice(0,3)}, ${d.getDate()} ${MONTHS[d.getMonth()].slice(0,3)} ${d.getFullYear()}`; };
 const nwHash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0;
-/** Initials in a circle coloured from the name; `one` keeps just the first letter, for the overlapping stack. */
-function nwAvatar(p, size, one){
+/** Initials in a circle coloured from the name. */
+function nwAvatar(p, size){
   const c = MM_COLORS[nwHash(p.name || '') % MM_COLORS.length], ini = initials(p.name || '') || '?';
-  return `<span class="nw-av ${size || ''}" style="--av-f:${c.f};--av-s:${c.s}" aria-hidden="true">${escHtml(one ? ini[0] : ini)}</span>`;
+  return `<span class="nw-av ${size || ''}" style="--av-f:${c.f};--av-s:${c.s}" aria-hidden="true">${escHtml(ini)}</span>`;
 }
 
 /* ---- one line of "reach" into something tappable ---- */
@@ -6362,13 +6363,9 @@ function nwReachRow(line){
 function renderNwRail(){
   const all = nwAll();
   document.getElementById('nwCount').textContent = all.length || '';
-  const recent = all.filter(nwLast).sort((a, b) => nwLast(b).localeCompare(nwLast(a)));
-  const faces = [...recent, ...all.filter(p => !nwLast(p))].slice(0, 4);   // latest talks first
-  const last = recent[0];
+  // just the way in: no names or faces on the home screen
   document.getElementById('nwStrip').innerHTML = all.length
-    ? `<span class="nw-stack">${faces.map(p => nwAvatar(p, '', true)).join('')}</span>
-       <span class="nw-strip-t"><b>${all.length} ${all.length === 1 ? 'person' : 'people'}</b>
-         <em>${last ? `Last talked: ${escHtml(last.name)} · ${nwAgo(nwLast(last))}` : 'No conversations logged yet'}</em></span>
+    ? `<span class="nw-strip-t"><b>${all.length} ${all.length === 1 ? 'person' : 'people'}</b></span>
        <svg class="nw-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>`
     : `<span class="nw-strip-t"><b>Your people</b><em>Friends and contacts, what they do, and what you last talked about. Tap <b style="display:inline">+</b> to add someone.</em></span>`;
 }
@@ -6376,7 +6373,7 @@ function renderNwRail(){
 /* ---- the window ---- */
 function nwShown(){
   const q = NW.q.trim().toLowerCase();
-  const hay = p => [p.name, p.role, p.about, NW_KINDS[p.kind], ...(p.reach || []), ...(p.talks || []).map(t => t.text)].join('\n').toLowerCase();
+  const hay = p => [p.name, p.role, p.about, NW_KINDS[p.kind], ...(p.tags || []), ...(p.reach || []), ...(p.talks || []).map(t => t.text)].join('\n').toLowerCase();
   return nwAll()
     .filter(p => NW.filter === 'all' || p.kind === NW.filter)
     .filter(p => !q || hay(p).includes(q))
@@ -6412,6 +6409,8 @@ function nwFormHTML(p){
       <input class="nw-in" name="role" maxlength="140" placeholder="e.g. Software engineer at a bank, runs a bakery, my lecturer" value="${v(p && p.role)}"></label>
     <div class="nw-kinds" role="radiogroup" aria-label="Kind">${Object.keys(NW_KINDS).map(k =>
       `<label><input type="radio" name="kind" value="${k}"${k === kind ? ' checked' : ''}><span>${NW_KINDS[k]}</span></label>`).join('')}</div>
+    <label>Tags <small>— comma between them</small>
+      <input class="nw-in" name="tags" maxlength="300" placeholder="e.g. Royal College, Engineering" value="${v(p && (p.tags || []).join(', '))}"></label>
     <label>About them
       <textarea class="nw-in" name="about" rows="4" maxlength="4000" placeholder="How you know them, what they're into, how you can help each other — anything worth remembering">${v(p && p.about)}</textarea></label>
     <label>Phone, email, website, links <small>— one per line</small>
@@ -6425,7 +6424,8 @@ function nwViewHTML(p){
   return `<button class="nw-back" type="button" data-act="back">‹ People</button>
   <div class="nw-d-head">${nwAvatar(p, 'lg')}
     <div class="nw-d-id"><h3>${escHtml(p.name)}</h3>${p.role ? `<div class="nw-d-role">${escHtml(p.role)}</div>` : ''}
-      <span class="nw-kind">${NW_KINDS[p.kind] || 'Other'}</span></div>
+      <div class="nw-tags"><span class="nw-kind">${NW_KINDS[p.kind] || 'Other'}</span>${(p.tags || []).map(t =>
+        `<button type="button" class="nw-tag" data-tag="${escHtml(t)}" title="Everyone tagged ${escHtml(t)}">${escHtml(t)}</button>`).join('')}</div></div>
     <div class="nw-d-acts"><button type="button" class="ghost" data-act="edit">Edit</button><button type="button" class="mm-del" data-act="delp">Delete</button></div>
   </div>
   <div class="nw-grid">
@@ -6498,6 +6498,9 @@ function nwArmed(btn){
   setTimeout(() => { btn.classList.remove('arm'); btn.textContent = was; }, 3000);
   return false;
 }
+/** "Royal College, engineering ,," → ['Royal College', 'engineering'], repeats dropped whatever their case. */
+const nwTagList = s => s.split(',').map(t => t.trim().replace(/\s+/g, ' ')).filter(Boolean)
+  .filter((t, i, a) => a.findIndex(x => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 12);
 const nwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 nwDetail.addEventListener('submit', e => {
@@ -6508,11 +6511,13 @@ nwDetail.addEventListener('submit', e => {
     const role = f.role.value.trim(), about = f.about.value.trim();
     const reach = f.reach.value.split('\n').map(l => l.trim()).filter(Boolean);
     const kind = (e.target.querySelector('[name=kind]:checked') || {}).value || 'friend';
+    const tags = nwTagList(f.tags.value);
     let p = NW.mode === 'edit' && nwFind(NW.sel);
     if (!p){ p = { id: nwId(), talks: [], added: key(today()) }; nwWrite().push(p); }
     Object.assign(p, { name, kind, reach, updated: nowStamp() });
     if (role) p.role = role; else delete p.role;
     if (about) p.about = about; else delete p.about;
+    if (tags.length) p.tags = tags; else delete p.tags;
     const wasNew = NW.mode === 'new';
     NW.sel = p.id; NW.mode = 'view';
     save(); renderNetwork(true);
@@ -6537,6 +6542,14 @@ nwDetail.addEventListener('keydown', e => {
   }
 });
 nwDetail.addEventListener('click', e => {
+  const tag = e.target.closest('[data-tag]');
+  if (tag){                                    // a tag lists everyone who has it
+    NW.q = tag.dataset.tag; NW.filter = 'all';
+    document.getElementById('nwSearch').value = NW.q;
+    renderNwSide();
+    if (PHONE){ NW.sel = null; renderNwWindow(true); }
+    return;
+  }
   const c = e.target.closest('[data-copy]');
   if (c){
     (navigator.clipboard ? navigator.clipboard.writeText(c.dataset.copy) : Promise.reject())

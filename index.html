@@ -1205,8 +1205,8 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .nw-search{ width:100%; padding:8px 13px; border-radius:99px; border:1px solid var(--line-2); background:var(--surface);
   font:inherit; font-size:13px; color:var(--ink); }
 .nw-search:focus, .nw-in:focus{ outline:none; border-color:#8FA5C4; box-shadow:0 0 0 3px rgba(110,140,190,.18); }
-.nw-seg{ margin:0; }
-.nw-seg button{ padding:5px 4px; font-size:11.5px; }
+.nw-seg{ margin:0; flex-wrap:wrap; border-radius:16px; }          /* six kinds: a second row rather than squeezed */
+.nw-seg button{ flex:1 1 auto; padding:5px 6px; font-size:11.5px; }
 .nw-sort{ display:flex; align-items:center; justify-content:flex-end; gap:2px; font-size:11.5px; color:var(--ink-3); }
 .nw-sort button{ padding:2px 8px; border-radius:99px; font-weight:600; color:var(--ink-3); }
 .nw-sort button.on{ background:var(--surface); color:var(--ink); box-shadow:var(--shadow-sm); }
@@ -2074,7 +2074,7 @@ textarea.nw-in[name=text]{ min-height:150px; }
         <button class="ng-play" id="nwPlay" type="button" title="Draw the network again, one node and link at a time">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg><span>Animate</span></button>
         <div class="ng-legend" aria-hidden="true">
-          <span><i class="lg-p"></i>Person</span><span><i class="lg-t"></i>Tag</span><span><i class="lg-k"></i>Friend · Family · Work · Other</span>
+          <span><i class="lg-p"></i>Person</span><span><i class="lg-t"></i>Tag</span><span><i class="lg-k"></i>Friend · Family · Work · Academic · Other</span>
         </div>
         <div class="ng-hint">Drag to move · scroll to zoom · double-click to fit · click a person to open, a tag to filter</div>
         <div class="ng-empty" id="nwGraphEmpty"></div>
@@ -6380,7 +6380,7 @@ window.addEventListener('resize', ()=>{ if (MM.map) mmFit(false); });
 /* ============================================================
    NETWORK — the people who matter, what they do, what was last said
    ============================================================ */
-/* [{ id, name, role?, kind:'friend'|'family'|'work'|'other', tags?:[text…], about?, reach:[line…],
+/* [{ id, name, role?, kind:'friend'|'family'|'work'|'academic'|'other', tags?:[text…], about?, reach:[line…],
       talks:[{ id, date:'YYYY-MM-DD', text }], added, updated }] under a reserved key. Never scored.
    `reach` is kept as typed — one phone number, email, link or "Label: value" per line — and is
    only read into tappable links when shown, so nothing typed is ever lost to a parser. */
@@ -6388,7 +6388,7 @@ const NW_KEY = '_network';
 const nwAll   = () => Array.isArray(DB[NW_KEY]) ? DB[NW_KEY] : [];
 const nwWrite = () => Array.isArray(DB[NW_KEY]) ? DB[NW_KEY] : (DB[NW_KEY] = []);
 const nwFind  = id => nwAll().find(p => p.id === id);
-const NW_KINDS = { friend:'Friend', family:'Family', work:'Work', other:'Other' };
+const NW_KINDS = { friend:'Friend', family:'Family', work:'Work', academic:'Academic', other:'Other' };
 const nwEl = document.getElementById('nw'), nwScrim = document.getElementById('nwScrim');
 const nwList = document.getElementById('nwList'), nwDetail = document.getElementById('nwDetail');
 /* sel: the person shown · mode: view | edit | new · talk: the conversation being edited */

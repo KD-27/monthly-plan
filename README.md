@@ -1,6 +1,8 @@
-# Monthly Plan
+# kERNAL
 
-A single-page, offline daily discipline tracker — modeled on the "System" from *Solo Leveling*. Every day is a quest with assigned tasks, the day locks in at midnight, and failing a task **costs points** instead of just earning none. It's not a neutral habit checklist; the penalty is the point.
+*(formerly Monthly Plan — the repo, folder and web addresses keep that name)*
+
+My personal hub. It started as a single-page, offline daily discipline tracker — modeled on the "System" from *Solo Leveling*. Every day is a quest with assigned tasks, the day locks in at midnight, and failing a task **costs points** instead of just earning none. It's not a neutral habit checklist; the penalty is the point.
 
 ## Purpose
 
@@ -225,6 +227,7 @@ To add a task: append it to `TASKS` in your `config.local.js` with `since:'YYYY-
 | 13 Dec 2026 | Network added at the foot of the right column: people, what they do, contact details, and dated conversations, stored under `_network`, never scored. |
 | 13 Dec 2026 | Network: people can carry tags ("Royal College, Engineering"); tapping one lists everyone with it. The home-screen strip shows only the count, no names or faces. |
 | 13 Dec 2026 | Network opens on a graph of people linked to their tags and kinds (drag, zoom, Animate); people open in closable tabs. |
+| 15 Dec 2026 | Renamed kERNAL (header, tab, phone icon, connector); addresses, repo and data unchanged. |
 | 15 Dec 2026 | The bridge became Claude's MCP connector (`/mcp/<secret>`, 30 tools, network included); Instinct and the Notion inbox retired. |
 
 ## License

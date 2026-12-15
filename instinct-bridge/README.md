@@ -1,6 +1,6 @@
 # The bridge — Claude's connector to the log
 
-A Cloudflare Worker that lets Claude read and change the Monthly Plan log, as an **MCP
+A Cloudflare Worker that lets Claude read and change the kERNAL (formerly Monthly Plan) log, as an **MCP
 connector**: *"drank 500 ml, went to the gym"*, *"note: call the bank"*, *"deadline thesis draft
 20 Oct"*, *"add Devin to my network, school friend, Royal College"*, *"split the 5,030 from the
 ATM: 1,000 vegetables, 500 tuk-tuk"*, *"how did I do this week?"*. It is also where the phone's

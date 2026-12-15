@@ -1,4 +1,8 @@
-# Monthly Plan — working notes for Claude
+# kERNAL (formerly Monthly Plan) — working notes for Claude
+
+The app shows the name kERNAL (small k on purpose). The repo, folder, web addresses, Worker and
+storage keys keep the old monthly-plan names — renaming them breaks the phone app, SMS Forwarder
+and the Claude connector.
 
 A single-user daily discipline tracker in daily live use since 17 Aug 2026. See README.md for
 features, scoring, and folder layout. This file is the rules for changing it safely.

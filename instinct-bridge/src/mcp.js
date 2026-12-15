@@ -92,7 +92,7 @@ const TOOLS = {
   undo: ['POST', '/api/undo', 'Take back the last change made through here (refused if the app changed it since). Bank-text answers are corrected by answering again instead.', obj({}), DEL],
 };
 
-const INSTRUCTIONS = `This is Monthly Plan, my daily discipline tracker (and money, notes, deadlines, mind maps and my network of people).
+const INSTRUCTIONS = `This is kERNAL (it was called Monthly Plan), my personal hub: my daily discipline tracker, plus money, notes, deadlines, mind maps and my network of people.
 - Each day has tasks I tick. Done tasks add their points; tasks NOT done subtract them. That is the point of the app (a Solo Leveling-style "System"), so never soften it. A day's score locks at midnight, Sri Lanka time. Days can be logged up to today, never ahead.
 - A day also has water (ml), sleep (hours), weight (kg), money spent (LKR), big purchases and a one-page journal. Money never enters the score.
 - From one message, catch every item and send them together in one log_day call. Never invent task names: use list_tasks, and offer did_you_mean when a phrase doesn't match.
@@ -133,7 +133,7 @@ async function answer(x, env, handle){
     case 'initialize': return {
       protocolVersion: PROTOCOLS.includes(p.protocolVersion) ? p.protocolVersion : PROTOCOLS[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'monthly-plan', title: 'Monthly Plan', version: '1.0.0' },
+      serverInfo: { name: 'kernal', title: 'kERNAL', version: '1.1.0' },
       instructions: INSTRUCTIONS,
     };
     case 'ping': return {};

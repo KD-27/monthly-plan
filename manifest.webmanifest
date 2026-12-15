@@ -1,7 +1,7 @@
 {
-  "name": "Monthly Plan",
-  "short_name": "Monthly Plan",
-  "description": "A daily discipline tracker.",
+  "name": "kERNAL",
+  "short_name": "kERNAL",
+  "description": "My personal hub: the daily discipline log, money, people and notes.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

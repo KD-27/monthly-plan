@@ -63,7 +63,8 @@ export default {
     const local = new Date(event.scheduledTime + Number(env.TZ_OFFSET_MINUTES ?? 330) * 60000);
     const m = local.getUTCHours() * 60 + local.getUTCMinutes();
     if (m % 5 === 0 || m >= 23 * 60 + 30)
-      ctx.waitUntil(handle(new Request('https://cron.internal/api/duolingo/sync', { method: 'POST' }), env, { internal: true }));
+      ctx.waitUntil(handle(new Request('https://cron.internal/api/duolingo/sync', { method: 'POST' }), env, { internal: true })
+        .then(r => r.text()).then(t => console.log('duolingo sync', t.replace(/\s+/g, ' ').slice(0, 400))));
   },
 };
 

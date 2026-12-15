@@ -1,41 +1,63 @@
-# Instinct bridge
+# The bridge — Claude's connector to the log
 
-Lets Instinct — the WhatsApp / iMessage assistant — read and update the
-Monthly Plan log from a text or voice message: *"drank 500 ml, went to the gym"*, *"note: call
-the bank"*, *"deadline thesis draft 20 Oct"*, *"make a mind map for the trip"*, *"how did I do
-this week?"*.
+A Cloudflare Worker that lets Claude read and change the Monthly Plan log, as an **MCP
+connector**: *"drank 500 ml, went to the gym"*, *"note: call the bank"*, *"deadline thesis draft
+20 Oct"*, *"add Devin to my network, school friend, Royal College"*, *"split the 5,030 from the
+ATM: 1,000 vegetables, 500 tuk-tuk"*, *"how did I do this week?"*. It is also where the phone's
+bank texts come in.
 
 ```
-You ─WhatsApp─▶ Instinct ─HTTPS + Bearer key─▶ this Worker ─service account─▶ Firestore ─live─▶ the app
+Claude ─MCP over HTTPS (/mcp/<secret>)─▶ this Worker ─service account─▶ Firestore ─live─▶ the app
+SMS Forwarder ─POST /api/sms + its own key─┘
 ```
 
-Instinct can't sign in with Google, so it calls this Cloudflare Worker with a secret key. The
-Worker holds a Google service-account key (as encrypted Worker secrets), signs its own
+The Worker holds a Google service-account key (as encrypted Worker secrets), signs its own
 short-lived access token with Web Crypto, and reads and writes the same Firestore documents the
 app syncs (`users/{uid}/db/{key}`, the value as JSON text in `j`). The app's listener picks the
 change up within a second or two, on the phone and the laptop.
 
-## Status (14 Oct 2026)
+(The folder and Worker keep the name *instinct-bridge*: it was first built for Instinct, the
+WhatsApp assistant. Instinct and the temporary Notion inbox it wrote through were retired on
+15 Dec 2026.)
 
-Deployed on the real log and **read-only** (`READ_ONLY = "1"`): Instinct answers questions about
-the log, and every change is refused at the bridge. Instinct's own tool can only send GET requests
-from this account (a request for write access is with its team). To allow changes later, set
-`READ_ONLY = "0"` and deploy. The write endpoints below are built and tested, ready for that.
+## The MCP connector
 
-**Meanwhile, writes go through a Notion inbox (temporary).** Instinct can write to Notion, so it
-adds one row per change to the "Monthly Plan inbox" database (Request · Action · Body JSON ·
-Status · Result). A cron trigger runs every minute: it claims each new row (Status → Working, so
-nothing is applied twice), runs it through the same actions as the API — same rules, change log,
-undo — and writes Done or Failed with the reason for Instinct to read back. Secrets
-`NOTION_TOKEN` and `NOTION_DATABASE_ID`; code in `src/notion-inbox.js`. To remove it: delete that
-file, its import and `scheduled` in `index.js`, the `[triggers]` block in `wrangler.toml`, and the
-two secrets. `POST /api/inbox/run` (with the key) runs it at once; `POST /api/write-test` answers
-even while read-only and changes nothing — it shows whether a caller can send POST at all.
+`src/mcp.js` answers MCP (Streamable HTTP, stateless JSON) at
+`https://<worker>.workers.dev/mcp/<MCP_SECRET>`. The secret in the address is the key — the
+connector needs no sign-in, so treat the whole address like a password. Claude Code can also use
+`https://<worker>.workers.dev/mcp` with the header `Authorization: Bearer <MCP_SECRET>`. With no
+`MCP_SECRET` set, or the wrong one, `/mcp` answers 404 like any unknown page.
+
+It offers 30 tools, each one of the REST actions below (same rules, change log and undo):
+
+| Area | Tools |
+|---|---|
+| The day | `get_summary`, `get_day`, `get_days`, `list_tasks`, `log_day` |
+| Notes | `list_notes`, `add_note`, `edit_note`, `delete_note` |
+| Deadlines | `list_deadlines`, `add_deadline`, `edit_deadline`, `delete_deadline` |
+| Mind maps | `list_mind_maps`, `get_mind_map`, `create_mind_map`, `edit_mind_map`, `delete_mind_map` |
+| Money | `list_money_texts`, `answer_money_text`, `tag_spending`, `split_cash` |
+| Network | `list_people`, `get_person`, `add_person`, `update_person`, `add_conversation`, `edit_conversation` |
+| Safety | `recent_changes`, `undo` |
+
+The server's instructions (sent when Claude connects) say how the app works: missed tasks
+subtract, money never enters the score, days can't be logged ahead, and bank texts already count
+card purchases and ATM withdrawals — so a spend Claude hears about is checked against them first.
+
+**The read-only switch guards only the REST door.** `READ_ONLY = "1"` still refuses every REST
+change; the connector can change the log, since only its secret opens it.
+
+**Add it to Claude.** Settings → Connectors → *Add custom connector* → paste the address with the
+secret → leave the OAuth fields empty. Any Claude app that takes custom remote MCP connectors can
+use it. For Claude Code: `claude mcp add --transport http monthly-plan https://<worker>/mcp/<MCP_SECRET>`.
+
+**Cut it off.** `npx wrangler secret put MCP_SECRET` with a new value — the old address stops
+working at once.
 
 ## Bank texts from the phone
 
 The phone runs **SMS Forwarder** (from F-Droid). It sends each bank text to `POST /api/sms` with its
-own key, `SMS_KEY` — a different key from Instinct's, which opens that one address and nothing
+own key, `SMS_KEY` — a different key from the others, which opens that one address and nothing
 else, and works while the bridge is read-only. `src/money-texts.js` reads the text:
 
 | The text | What happens |
@@ -59,15 +81,14 @@ Past texts can be brought in from a phone export (SMS Import / Export → `messa
 them to `/api/sms` oldest first, the same way the forwarder does — done on 4 Dec 2026 for 23 Nov onward.
 
 Every text is kept under `_sms` with card and account numbers cut to their last 4 digits; the same
-text twice (a retry) is kept once. A waiting text is answered in the app (🏦 → Texts) or by Instinct
+text twice (a retry) is kept once. A waiting text is answered in the app (🏦 → Texts) or through Claude
 with `POST /api/money-text {id|match, as: daily|income|card|none}` — an expense, income, a credit-card
-payment (mine, or one I paid for someone), or not counted; there is no big-purchase answer (or the Notion inbox's "money text"
-action); answering a counted one again moves it, taking the old amount back first. Bank-text changes
+payment (mine, or one I paid for someone), or not counted; there is no big-purchase answer; answering a counted one again moves it, taking the old amount back first. Bank-text changes
 stay out of `/api/undo` — they're corrected by answering again.
 
 **Spending categories.** The app's eight (Food, Transport, Groceries, Bills & reloads, Subscriptions,
 Shopping, Gifts, Other) and its rules for reading one from the shop's name are copied in
-`money-texts.js` (`SPEND_CATS`, `CAT_RULES`) — change both together. Instinct tags an expense — a
+`money-texts.js` (`SPEND_CATS`, `CAT_RULES`) — change both together. Claude tags an expense — a
 bank text counted as one, or a card statement line — with `POST /api/spending-tag {id|match, date?,
 category, note?}` (a category's name, id or a plain word for it: "clothes" is Shopping; "none" takes the
 tag off). ATM cash is split instead, as in the app: `POST /api/cash-split {id|match?, parts:[{amount?,
@@ -78,8 +99,7 @@ off (its number, words from it, or `all`). Tagging an ATM withdrawal puts all th
 one category. `GET /api/money-texts?status=to_tag` lists what still needs a category. Texts read back
 with `category` (and who gave it: you, the shop name, or an instalment's plan) or, for ATM cash,
 `cash` with its parts and `left_to_split`. None of it changes day spending, and like answers it
-stays out of `/api/undo`. In the Notion inbox these are the Actions "spending tag" and "split cash";
-the bridge adds any Action option the column lacks on its first run.
+stays out of `/api/undo`.
 
 **Setup**
 
@@ -99,7 +119,8 @@ If the phone is lost, `npx wrangler secret put SMS_KEY` with a new value cuts it
 
 ## Safety
 
-- Only someone with the key gets in; the Firebase key never leaves Cloudflare.
+- Only someone with a key gets in: the connector's secret address, the REST key, or the phone's
+  SMS key (which opens `/api/sms` and nothing else). The Firebase key never leaves Cloudflare.
 - Every write is conditional on the document's last update time, so it can't overwrite a change
   the app made a moment earlier — it re-reads and retries.
 - Every change is logged to `users/{uid}/instinct` with the value before it.
@@ -117,18 +138,15 @@ If the phone is lost, `npx wrangler secret put SMS_KEY` with a new value cuts it
 3. **Settings.** In `wrangler.toml` set `USER_UID` (Settings → Instinct AI → Account in the app)
    and keep `COLLECTION = "demo"` for a first test. Then:
    ```
-   npx wrangler secret put API_SECRET_KEY          # a long random string
+   npx wrangler secret put MCP_SECRET              # a long random string: the connector's key
+   npx wrangler secret put API_SECRET_KEY          # another one: the REST API's key
    npx wrangler secret put FIREBASE_CLIENT_EMAIL   # client_email from the JSON
    npx wrangler secret put FIREBASE_PRIVATE_KEY    # private_key from the JSON
    npx wrangler deploy
    ```
-4. **The app.** Settings → Instinct AI: paste the Worker's address and the key → *Test
-   connection* → *Copy prompt for Instinct* → paste it into the Instinct chat. The prompt never
-   contains the key: give Instinct the key only through its own secure link, never in the chat.
+4. **Claude.** Add `https://<worker>.workers.dev/mcp/<MCP_SECRET>` as a custom connector (see
+   above) and ask for today's summary.
 5. **Go live.** Once the demo test looks right, set `COLLECTION = "db"` and `npx wrangler deploy`.
-
-To cut Instinct off, put a new `API_SECRET_KEY` (and paste the new prompt into Instinct if you
-want it back).
 
 ## Endpoints
 

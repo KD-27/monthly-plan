@@ -1,12 +1,11 @@
-# Monthly Plan — the Instinct bridge. Deploy: npx wrangler deploy
+# Monthly Plan — the bridge: Claude's MCP connector (/mcp/<MCP_SECRET>) and a REST API. Deploy: npx wrangler deploy
 # Secrets are never in this file — set them with `npx wrangler secret put <NAME>`:
-#   API_SECRET_KEY         the token Instinct sends (Authorization: Bearer …)
+#   MCP_SECRET             the connector's key — the last part of https://<worker>/mcp/<MCP_SECRET>
+#   API_SECRET_KEY         the REST API's token (Authorization: Bearer …)
 #   FIREBASE_CLIENT_EMAIL  the service account's email
 #   FIREBASE_PRIVATE_KEY   the service account's private key (PEM)
 #   USER_UID               your Firebase account id (Settings → Instinct AI → Account)
 #   SMS_KEY                the phone's key for POST /api/sms (bank texts from SMS Forwarder) — opens nothing else
-#   NOTION_TOKEN           (temporary) the Notion integration's secret, for the inbox
-#   NOTION_DATABASE_ID     (temporary) the "Monthly Plan inbox" database
 name = "monthly-plan-bridge"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
@@ -14,13 +13,13 @@ compatibility_date = "2026-10-01"
 [vars]
 FIREBASE_PROJECT_ID = "monthly-plan-b7b30"
 COLLECTION = "db"          # "db" = the real log; "demo" = the demo's sample data, for testing
-READ_ONLY = "1"            # "1" = reads only, every change is refused; "0" lets changes through
+READ_ONLY = "1"            # the REST API: "1" = reads only; "0" lets changes through. The MCP connector always can change the log.
 TZ_OFFSET_MINUTES = "330"  # Sri Lanka, UTC+5:30 — decides what "today" is
 
-# request logs in the Cloudflare dashboard (Workers → monthly-plan-bridge → Logs), to see what Instinct sends
+# request logs in the Cloudflare dashboard (Workers → monthly-plan-bridge → Logs)
 [observability]
 enabled = true
 
-# (temporary) apply the Notion inbox every minute — remove with src/notion-inbox.js
+# every minute: convert foreign-currency bank texts whose rate couldn't be fetched when they came in
 [triggers]
 crons = ["* * * * *"]

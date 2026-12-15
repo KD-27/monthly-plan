@@ -1,8 +1,9 @@
 /* ============================================================
-   Monthly Plan — the Instinct bridge (a Cloudflare Worker)
+   Monthly Plan — the bridge (a Cloudflare Worker)
 
-   Instinct (the WhatsApp assistant) can't sign in with Google, so it talks to
-   this Worker instead: plain HTTPS + JSON, with a secret bearer token. The
+   Claude reaches the log through this Worker as an MCP connector (mcp.js, at
+   /mcp/<MCP_SECRET>); the same actions are also a REST API (plain HTTPS + JSON,
+   with a secret bearer token) — the phone's bank texts come in that way. The
    Worker holds a Google service-account key (as encrypted Worker secrets),
    signs its own short-lived access token with Web Crypto, and reads and writes
    the log through the Firestore REST API — the same documents the app syncs,
@@ -23,7 +24,7 @@
    SMS_KEY (secret) is the phone's own key for POST /api/sms — bank texts from the
    SMS Forwarder app; it opens that one address and nothing else (money-texts.js).
    ============================================================ */
-import { runInbox } from './notion-inbox.js';
+import { handleMcp } from './mcp.js';
 import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, reversedBy, otherHalf, ANSWERS,
          SPEND_CATS, CAT_LABEL, readCat, catOf, catView, spends, isCash, cashLeft, needsTag, splitAdd } from './money-texts.js';
 
@@ -42,24 +43,27 @@ const CORS = {
 const json = (body, status = 200) => new Response(JSON.stringify(body, null, 1),
   { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS } });
 
-/** An error Instinct should read out to the user — said plainly, with what to do instead. */
+/** An error Claude should read out to the user — said plainly, with what to do instead. */
 class Bad extends Error {
   constructor(message, status = 400, extra){ super(message); this.status = status; this.extra = extra; }
 }
 class Conflict extends Error {}
 
 export default {
-  fetch: (request, env) => handle(request, env),
-  /* every minute (wrangler.toml [triggers]): apply what Instinct left in the Notion inbox */
+  async fetch(request, env){
+    // Claude's connector: /mcp/<MCP_SECRET> (mcp.js) — every other path is the REST API
+    const mcp = await handleMcp(request, env, new URL(request.url), handle, sameText);
+    return mcp || handle(request, env);
+  },
+  /* every minute (wrangler.toml [triggers]) */
   async scheduled(event, env, ctx){
-    ctx.waitUntil(runInbox(env, handle));
     // a foreign payment whose rate couldn't be fetched when it came in: try again
     ctx.waitUntil(handle(new Request('https://cron.internal/api/money-texts/convert', { method: 'POST' }), env, { internal: true }));
   },
 };
 
-/** One request. `internal` is the Notion inbox calling its own actions: no key, and the
-    read-only switch doesn't apply (it only guards the outside door). */
+/** One request. `internal` is the MCP connector (or the cron) calling an action: no key, and
+    the read-only switch doesn't apply (it only guards the REST door). */
 async function handle(request, env, { internal = false } = {}){
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const url = new URL(request.url);
@@ -71,7 +75,6 @@ async function handle(request, env, { internal = false } = {}){
     if (phone) await authorize(request, env, 'SMS_KEY');
     else if (!internal){
       await authorize(request, env);
-      if (path === '/api/inbox/run') return json({ ok: true, inbox: await runInbox(env, handle) });   // run the inbox now, not at the next minute
       if (env.READ_ONLY === '1' && request.method !== 'GET' && path !== '/api/write-test')
         throw new Bad('This bridge is read-only for now — nothing was changed. Log it in the app.', 403);
     }
@@ -207,7 +210,7 @@ async function change(ctx, k, what, fn, { silent = false } = {}){
       if (next === undefined) await ctx.fs.del(k, cur.updateTime);
       else await ctx.fs.put(k, next, cur.updateTime);
     } catch (err){ if (err instanceof Conflict) continue; throw err; }
-    if (!silent) await ctx.fs.log({ what, key: k, before: cur.value, after: next });   // bank texts stay out of Instinct's undo
+    if (!silent) await ctx.fs.log({ what, key: k, before: cur.value, after: next });   // bank texts stay out of undo
     return next;
   }
   throw new Bad('The app was saving the same thing at that moment — please try again.', 409);
@@ -722,6 +725,80 @@ const ROUTES = {
   },
 
   /* ---- safety: what changed, and taking it back ---- */
+  /* ---- network: people, what they do, contacts and dated conversations (the app's 👥 window) ---- */
+  'GET /api/people': async ctx => {
+    let list = (await ctx.fs.get('_network')).value || [];
+    const q = String(ctx.q('q') || '').toLowerCase().trim(), tag = String(ctx.q('tag') || '').toLowerCase().trim(), kind = String(ctx.q('kind') || '').toLowerCase().trim();
+    if (kind) list = list.filter(p => (p.kind || 'friend') === kind);
+    if (tag) list = list.filter(p => (p.tags || []).some(t => t.toLowerCase() === tag));
+    if (q) list = list.filter(p => words(q).every(w => personText(p).includes(w)));
+    return { people: list.map(personBrief).sort((a, b) => a.name.localeCompare(b.name)), tags: tagCounts((await ctx.fs.get('_network')).value || []) };
+  },
+  'GET /api/person': async ctx => ({ person: personView(pick((await ctx.fs.get('_network')).value || [], ctx.body, personName, 'person')) }),
+  'POST /api/person': async ctx => {
+    const b = ctx.body, name = clean(b.name);
+    if (!name) throw new Bad('A person needs a name.');
+    let made;
+    await change(ctx, '_network', 'add person', cur => {
+      const list = cur || [];
+      const same = list.find(p => p.name.toLowerCase() === name.toLowerCase());
+      if (same) throw new Bad(`${same.name} is already in the network — change them instead.`, 409, { id: same.id });
+      const p = { id: newId(), name, kind: kindOf(b.kind, 'friend'), reach: lines(b.reach), talks: [], added: ctx.today, updated: stamp(ctx) };
+      if (clean(b.role)) p.role = clean(b.role);
+      if (String(b.about || '').trim()) p.about = String(b.about).trim();
+      const tags = tagList(b.tags); if (tags.length) p.tags = tags;
+      list.push(p); made = p;
+      return list;
+    });
+    return { person: personView(made) };
+  },
+  'PATCH /api/person': async ctx => {
+    const b = ctx.body; let out;
+    await change(ctx, '_network', 'edit person', cur => {
+      const list = cur || [], p = pick(list, b, personName, 'person');
+      if (b.name != null){ const n = clean(b.name); if (!n) throw new Bad('A name can’t be empty.'); p.name = n; }
+      if (b.role != null){ const r = clean(b.role); if (r) p.role = r; else delete p.role; }
+      if (b.kind != null) p.kind = kindOf(b.kind);
+      let tags = b.tags != null ? tagList(b.tags) : (p.tags || []);
+      if (b.add_tags != null) tags = tagList([...tags, ...[].concat(b.add_tags)]);
+      if (b.remove_tags != null){ const gone = [].concat(b.remove_tags).map(t => String(t).toLowerCase().trim()); tags = tags.filter(t => !gone.includes(t.toLowerCase())); }
+      if (tags.length) p.tags = tags; else delete p.tags;
+      if (b.about != null){ const a = String(b.about).trim(); if (a) p.about = a; else delete p.about; }
+      if (b.about_append != null && String(b.about_append).trim()) p.about = (p.about ? p.about + '\n' : '') + String(b.about_append).trim();
+      if (b.reach != null) p.reach = lines(b.reach);
+      if (b.add_reach != null) p.reach = [...(p.reach || []), ...lines(b.add_reach).filter(l => !(p.reach || []).includes(l))];
+      p.updated = stamp(ctx); out = personView(p);
+      return list;
+    });
+    return { person: out };
+  },
+  'POST /api/person/talk': async ctx => {
+    const b = ctx.body, text = String(b.text || '').trim();
+    if (!text) throw new Bad('Say what you talked about.');
+    const date = talkDate(ctx, b.date);
+    let out;
+    await change(ctx, '_network', 'add conversation', cur => {
+      const list = cur || [], p = pick(list, b, personName, 'person');
+      (p.talks = p.talks || []).push({ id: newId(), date, text });
+      p.updated = stamp(ctx); out = { person: p.name, date, text };
+      return list;
+    });
+    return { added: out };
+  },
+  'PATCH /api/person/talk': async ctx => {
+    const b = ctx.body; let out;
+    await change(ctx, '_network', 'edit conversation', cur => {
+      const list = cur || [], p = pick(list, b, personName, 'person');
+      const t = pick(p.talks || [], (p.talks || []).some(x => x.id === b.talk) ? { id: b.talk } : { match: b.talk }, x => x.date + ' ' + x.text, 'conversation');
+      if (b.text != null && String(b.text).trim()) t.text = String(b.text).trim();
+      if (b.append != null && String(b.append).trim()) t.text += '\n' + String(b.append).trim();
+      if (b.date != null && b.date !== '') t.date = talkDate(ctx, b.date);
+      p.updated = stamp(ctx); out = { person: p.name, id: t.id, date: t.date, text: t.text };
+      return list;
+    });
+    return { conversation: out };
+  },
+
   'GET /api/log': async ctx => ({ changes: (await ctx.fs.recent(Math.min(Number(ctx.q('limit')) || 10, 30))).map(e => ({ at: e.at, what: e.what, undone: e.undone })) }),
   'POST /api/undo': async ctx => {
     const last = (await ctx.fs.recent(30)).find(e => !e.undone && !/^undo/.test(e.what));
@@ -853,6 +930,24 @@ function deadlineView(ctx, d){
   return { id: d.id, title: d.title, due: d.due, status: d.status, ...(d.note ? { note: d.note } : {}),
            when: d.status !== 'open' ? d.status : days < 0 ? `${-days} day${days === -1 ? '' : 's'} overdue` : days === 0 ? 'due today' : days === 1 ? 'tomorrow' : `in ${days} days` };
 }
+/* ---- network helpers (the app's nwTagList and the person form's rules) ---- */
+const NW_KINDS = ['friend', 'family', 'work', 'academic', 'other'];
+const clean = s => String(s == null ? '' : s).trim().replace(/\s+/g, ' ');
+const kindOf = (k, dflt) => { const v = String(k || '').toLowerCase().trim(); if (NW_KINDS.includes(v)) return v; if (dflt && !v) return dflt;
+  throw new Bad(`Kind is one of ${NW_KINDS.join(', ')}.`); };
+const tagList = t => (Array.isArray(t) ? t : String(t || '').split(',')).map(clean).filter(Boolean)
+  .filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i).slice(0, 12);
+const lines = r => (Array.isArray(r) ? r : String(r || '').split('\n')).map(l => String(l).trim()).filter(Boolean);
+const personName = p => p.name;
+/** A conversation already happened: today or before. */
+const talkDate = (ctx, s) => { const k = parseDate(ctx, s); if (k > ctx.today) throw new Bad(`${k} hasn't come yet — a conversation is logged once it happened.`); return k; };
+const personText = p => [p.name, p.role, p.about, p.kind, ...(p.tags || []), ...(p.reach || []), ...(p.talks || []).map(t => t.text)].join(' ').toLowerCase();
+const lastTalk = p => (p.talks || []).reduce((m, t) => t.date > m ? t.date : m, '') || null;
+const personBrief = p => ({ id: p.id, name: p.name, role: p.role || null, kind: p.kind || 'friend', tags: p.tags || [], last_talk: lastTalk(p), conversations: (p.talks || []).length });
+const personView = p => ({ ...personBrief(p), about: p.about || '', reach: p.reach || [], added: p.added || null,
+  talks: [...(p.talks || [])].sort((a, b) => b.date.localeCompare(a.date)).map(t => ({ id: t.id, date: t.date, text: t.text })) });
+const tagCounts = list => { const m = {}; for (const p of list) for (const t of p.tags || []) m[t] = (m[t] || 0) + 1; return m; };
+
 /** One item from a list, by id or by a bit of its text; asks back when it's ambiguous. */
 function pick(list, by, view, what){
   if (by.id){ const x = list.find(i => i.id === by.id); if (x) return x; throw new Bad(`No ${what} with id ${by.id}.`, 404); }
@@ -916,5 +1011,6 @@ const HELP = [
   'GET  /api/money-texts?status=pending|logged|skipped|all — bank texts from the phone · POST /api/money-text {id|match, as: daily|income|card|none, lkr? (for a payment in another currency)} — say what one was (daily = an expense, card = a credit-card payment)',
   'GET  /api/money-texts?status=to_tag — expenses with no category yet (bank texts, ATM cash not split, card statement lines) · POST /api/spending-tag {id|match, date?, category, note?} — Food, Transport, Groceries, Bills & reloads, Subscriptions, Shopping, Gifts, Other ("none" takes it off)',
   'POST /api/cash-split {id|match?, parts:[{amount?, category, note?}], remove?: n|words|"all"} — ATM cash as it gets spent; a part with no amount takes all that is left; the ATM fee is Other by itself',
+  'GET  /api/people?q=&tag=&kind= · GET /api/person?id|match · POST /api/person {name, role?, kind?, tags?, about?, reach?} · PATCH /api/person {id|match, name?, role?, kind?, tags?|add_tags?|remove_tags?, about?|about_append?, reach?|add_reach?} · POST /api/person/talk {id|match, date?, text} · PATCH /api/person/talk {id|match, talk, text?|append?, date?}',
   'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back (not bank texts: answer those again instead)',
 ];

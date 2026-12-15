@@ -4,7 +4,7 @@
 #   API_SECRET_KEY         the REST API's token (Authorization: Bearer …)
 #   FIREBASE_CLIENT_EMAIL  the service account's email
 #   FIREBASE_PRIVATE_KEY   the service account's private key (PEM)
-#   USER_UID               your Firebase account id (Settings → Instinct AI → Account)
+#   USER_UID               your Firebase account id (Firebase console → Authentication → Users → User UID)
 #   SMS_KEY                the phone's key for POST /api/sms (bank texts from SMS Forwarder) — opens nothing else
 name = "monthly-plan-bridge"
 main = "src/index.js"

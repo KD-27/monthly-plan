@@ -197,7 +197,6 @@ Read `CLAUDE.md` first — it holds the rules for changing the app safely (live 
 | ANALYTICS | charts and panels |
 | CSV | File System Access link (handle kept in IndexedDB `monthlyPlanFS`), export / import |
 | MISC | toast, demo bar, start-up and the midnight rollover |
-| INSTINCT | the Settings card (`instinctPanel`, `instinctAct`) and `instinctPrompt`, the instructions pasted into Instinct; the bridge itself is `instinct-bridge/src/index.js` |
 | PHONE | `phoneApply` / `phoneTab` (the bottom bar's pages), `renderPMore`; its layout is the PHONE block at the end of the CSS |
 | FIREBASE (module) | `firebaseCloud` — sign-in, the Firestore listener and writes, behind the small interface CLOUD SYNC uses; tests hand in `window.MP_CLOUD_TEST` instead |
 
@@ -227,6 +226,7 @@ To add a task: append it to `TASKS` in your `config.local.js` with `since:'YYYY-
 | 13 Dec 2026 | Network added at the foot of the right column: people, what they do, contact details, and dated conversations, stored under `_network`, never scored. |
 | 13 Dec 2026 | Network: people can carry tags ("Royal College, Engineering"); tapping one lists everyone with it. The home-screen strip shows only the count, no names or faces. |
 | 13 Dec 2026 | Network opens on a graph of people linked to their tags and kinds (drag, zoom, Animate); people open in closable tabs. |
+| 15 Dec 2026 | Settings → Instinct AI card removed (Instinct retired; Claude uses the connector). |
 | 15 Dec 2026 | Renamed kERNAL (header, tab, phone icon, connector); addresses, repo and data unchanged. |
 | 15 Dec 2026 | The bridge became Claude's MCP connector (`/mcp/<secret>`, 30 tools, network included); Instinct and the Notion inbox retired. |
 

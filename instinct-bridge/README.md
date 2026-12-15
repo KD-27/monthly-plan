@@ -135,7 +135,7 @@ If the phone is lost, `npx wrangler secret put SMS_KEY` with a new value cuts it
    Service accounts → *Create*: name `instinct-bridge`, role **Cloud Datastore User** → Done.
    Open it → Keys → Add key → JSON. Keep that file out of git.
 2. **Cloudflare.** A free account, then from this folder: `npx wrangler login`.
-3. **Settings.** In `wrangler.toml` set `USER_UID` (Settings → Instinct AI → Account in the app)
+3. **Settings.** In `wrangler.toml` set `USER_UID` (Firebase console → Authentication → Users → User UID)
    and keep `COLLECTION = "demo"` for a first test. Then:
    ```
    npx wrangler secret put MCP_SECRET              # a long random string: the connector's key

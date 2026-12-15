@@ -1102,6 +1102,20 @@ body.cal-view .app{ width:max-content; max-width:100%; }
   background:radial-gradient(circle at 50% 40%, #62AE91 0%, #47917A 100%); box-shadow:inset 0 -2px 6px rgba(0,0,0,.15); }
 .ft-txt b{ display:block; font-size:16px; font-weight:650; letter-spacing:-.01em; }
 .ft-txt span{ font-size:12.5px; color:var(--ink-3); }
+/* German on Duolingo — the same tile, its own colour */
+.duo-ico{ background:radial-gradient(circle at 50% 40%, #E3AE48 0%, #C98F25 100%); }
+.duo-tile .ft-txt span.on{ color:var(--good-ink); font-weight:600; }
+.duo-days{ display:grid; grid-template-columns:repeat(14, 1fr); gap:4px; }
+.duo-day{ aspect-ratio:1; border-radius:6px; display:grid; place-items:center; font-size:11px; font-weight:700;
+  background:var(--surface); border:1px solid var(--line); color:var(--ink-3); }
+.duo-day.ok{ background:var(--good); border-color:transparent; color:var(--on-ink); }
+.duo-day.no{ background:var(--bad); border-color:transparent; color:var(--on-ink); }
+.duo-day.today{ outline:2px solid var(--ink-2); outline-offset:1px; }
+#duoPane a{ color:var(--ink-2); }
+.duo-axis{ display:flex; justify-content:space-between; margin-top:6px; font-size:11px; color:var(--ink-3); }
+.duo-big{ display:flex; gap:26px; }
+.duo-big b{ display:block; font-size:26px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.duo-big span{ font-size:12px; color:var(--ink-3); }
 
 .focus{ position:fixed; inset:0; z-index:90; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:clamp(14px,2.6vh,24px);
   background:radial-gradient(120% 90% at 50% 38%, #62AE91 0%, #4A957C 55%, #3C816B 100%); color:#fff;
@@ -1554,8 +1568,8 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root.hide-dl.hide-mm .rail-sec.nw-sec{ border-top:0; }
 :root.hide-dl.hide-mm .dl-rail .nw-sec{ flex:1 1 0; }
 :root.hide-dl.hide-mm.hide-nw .dl-rail{ display:none !important; }
-:root.hide-clock #flipClock, :root.hide-focus #focusTile{ display:none; }
-:root.hide-clock.hide-focus .dock{ display:none !important; }
+:root.hide-clock #flipClock, :root.hide-focus #focusTile, :root.hide-german #duoTile{ display:none; }
+:root.hide-clock.hide-focus.hide-german .dock{ display:none !important; }
 
 /* ============================================================
    BIG CLOCK — click the flip clock: it grows to fill the screen
@@ -1931,6 +1945,12 @@ textarea.nw-in[name=text]{ min-height:150px; }
           <rect x="15" y="28" width="4" height="9" rx="1" fill="#7B5536"/>
           <path d="M17 4 L5 30 H17 Z" fill="#3F8A4E"/><path d="M17 4 L29 30 H17 Z" fill="#5FB26B"/></svg></span>
         <span class="ft-txt"><b>Focus</b><span id="focusTileSub">25 min</span></span>
+      </button>
+      <button class="focus-tile duo-tile" id="duoTile" type="button" title="German on Duolingo — streak and today's practice">
+        <span class="ft-ico duo-ico"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+          <path d="M6 8a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v11a4 4 0 0 1-4 4h-8l-6 6v-6h0a4 4 0 0 1-4-4z" fill="#FFF8EC"/>
+          <text x="17" y="18.5" text-anchor="middle" font-size="11" font-weight="800" font-family="system-ui, sans-serif" fill="#9A6A16">DE</text></svg></span>
+        <span class="ft-txt"><b>German</b><span id="duoTileSub">—</span></span>
       </button>
     </div>
   </section>
@@ -2957,6 +2977,7 @@ function cloudRedraw(keys){
   if (ks.includes('_prefs')) applyPrefs();
   renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNetwork(); renderNotes(); renderSmsBadge();
   if (ks.includes(SMS_KEY) && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
+  if (ks.includes(DUO_KEY)) applyPrefs();                 // a new Duolingo snapshot: the tile, and the panel if open
   if (currentView === 'analytics') renderAnalytics();
   if (openDate && ks.includes(key(openDate))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
   announceRankChange();
@@ -3057,6 +3078,11 @@ function seedDemo(){
     { bank:'Sample Bank', amt:250000, rate:10.25, months:6, matures:key(addDays(today(), 150)), atMaturity:262700, lien:200000, renews:true },
     { bank:'Other Bank money market', amt:100000, rate:7.5, tax:10, asOf:key(addDays(today(), -60)) },
   ];
+  // two weeks of German on Duolingo, as the bridge would keep them
+  { const days = {}; let xp = 300;
+    for (let i = 13; i >= 0; i--){ const k = key(addDays(today(), -i)), g = (i === 4 || i === 9) ? 0 : [20, 30, 45, 15][i % 4]; xp += g;
+      days[k] = { xp, gained:g, done:g > 0, ticked:g > 0 }; }
+    DB['_duolingo'] = { user:'demo', streak:4, total_xp:xp, german_xp:xp, synced:`${key(today())}T09:40`, days }; }
   // three made-up people in the network
   DB['_network'] = [
     { id:'demoP1', name:'Sample Friend', role:'Product designer at a studio', kind:'friend', tags:['University', 'Design'], added:key(addDays(today(), -40)),
@@ -3637,6 +3663,7 @@ const infoPanel = document.getElementById('infoPanel');
 const infoScrim = document.getElementById('infoScrim');
 
 function openInfo(which, focusTrack){
+  if (which === 'german') return openDuo();
   const rank = which === 'rank';
   const st = rank ? rankState() : null;
   document.getElementById('infoKicker').textContent = rank ? 'Standing' : 'Titles';
@@ -4900,6 +4927,58 @@ function fitClock(){
   dock.style.top = `calc(100% + ${Math.max(gap, 0)}px)`;
   dock.hidden = gap < 10;
 }
+
+/* ============================================================
+   GERMAN — Duolingo progress, read by the bridge
+   The bridge reads the public Duolingo profile every 5 minutes and keeps
+   _duolingo: { user, streak, total_xp, german_xp, synced, days:{ 'YYYY-MM-DD':
+   { xp (total at the last look), gained, done, ticked } } }. When today's XP goes
+   up it ticks the day's German task (auto:'duolingo' in the config) — the score
+   itself comes from that tick, like any task. Nothing here writes.
+   ============================================================ */
+const DUO_KEY = '_duolingo';
+const duoOn = () => !!DB[DUO_KEY] || TASKS.some(t => t.auto === 'duolingo');
+function renderDuo(){
+  const d = DB[DUO_KEY], sub = document.getElementById('duoTileSub'); if (!sub) return;
+  const t = d && d.days && d.days[key(today())];
+  sub.textContent = !d ? 'Not synced yet'
+    : `🔥 ${d.streak || 0} · ${t && t.done ? (t.gained ? `+${t.gained} XP today` : 'done today') : 'not yet today'}`;
+  sub.classList.toggle('on', !!(t && t.done));
+  if (infoPanel.classList.contains('on') && document.getElementById('duoPane')) openDuo();
+}
+function openDuo(){
+  const d = DB[DUO_KEY] || { days:{} }, k0 = key(today()), t = d.days[k0] || {};
+  document.getElementById('infoKicker').textContent = 'Duolingo';
+  document.getElementById('infoTitle').textContent  = 'German';
+  document.getElementById('infoMeta').textContent   = d.synced
+    ? `Synced ${d.synced.slice(11)}${d.synced.slice(0,10) === k0 ? '' : ' on ' + d.synced.slice(0,10)} · checked every 5 minutes`
+    : 'Waiting for the bridge’s first look at Duolingo';
+  const days = [];
+  for (let i = 13; i >= 0; i--){
+    const k = key(addDays(today(), -i)), x = d.days[k];
+    const cls = !x ? '' : x.done ? 'ok' : (k === k0 ? '' : 'no');
+    const tip = `${k}: ${!x ? 'no data' : x.done ? 'practised' + (x.gained ? ` · +${x.gained} XP` : '') : (k === k0 ? 'not yet' : 'missed')}`;
+    days.push(`<span class="duo-day ${cls}${k === k0 ? ' today' : ''}" title="${tip}" aria-label="${tip}">${!x ? '' : x.done ? '✓' : (k === k0 ? '' : '✕')}</span>`);
+  }
+  const task = TASKS.find(x => x.auto === 'duolingo');
+  document.getElementById('infoBody').innerHTML = `<div id="duoPane">
+    <div class="ibox"><h4>Today</h4>
+      <div class="duo-big">
+        <div><b>${t.done ? (t.gained ? '+' + t.gained : '✓') : '—'}</b><span>${t.done ? (t.gained ? 'XP today' : 'practised') : 'not yet today'}</span></div>
+        <div><b>${d.streak || 0}</b><span>day streak</span></div>
+        <div><b>${(d.german_xp ?? d.total_xp ?? 0).toLocaleString()}</b><span>German XP</span></div>
+      </div>
+      <div class="isub">${task ? `The “${escHtml(task.label)}” task ticks itself once Duolingo shows new XP today — worth +${task.pts}, and −${task.pts} if the day ends without it.` : 'Tracked only — add a task with auto:\'duolingo\' to score it.'}</div></div>
+    <div class="ibox"><h4>Last 14 days</h4>
+      <div class="duo-days">${days.join('')}</div>
+      <div class="duo-axis"><span>${(d0 => d0.getDate() + ' ' + MONTHS[d0.getMonth()].slice(0,3))(addDays(today(), -13))}</span><span>Today</span></div>
+      <div class="isub">✓ practised (new XP that day) · ✕ missed · blank: before tracking began. A streak freeze doesn’t count as practice.</div></div>
+    ${d.user ? `<div class="isub" style="margin:12px 20px">From the public profile <a href="https://www.duolingo.com/profile/${encodeURIComponent(d.user)}" target="_blank" rel="noopener">duolingo.com/profile/${escHtml(d.user)}</a>.</div>` : ''}
+  </div>`;
+  infoScrim.classList.add('on'); infoPanel.classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+document.getElementById('duoTile').addEventListener('click', openDuo);
 
 /* ============================================================
    FOCUS — plant a tree, keep it growing; nothing is recorded
@@ -6992,6 +7071,7 @@ const SHOW = [
   { k:'network',   t:'Network',       d:'The bottom of the right column' },
   { k:'clock',     t:'Flip clock',    d:'Under the calendar' },
   { k:'focus',     t:'Focus timer',   d:'The tile beside the clock' },
+  { k:'german',    t:'German',        d:'The Duolingo tile beside Focus' },
 ];
 /* light (the original), dark, or follow the system. Mirrored to localStorage so the page can
    pick it up before its first paint. */
@@ -7051,6 +7131,8 @@ function applyPrefs(){
   root.classList.toggle('hide-nw', !!h.network);
   root.classList.toggle('hide-clock', !!h.clock);
   root.classList.toggle('hide-focus', !!h.focus);
+  root.classList.toggle('hide-german', !!h.german || !duoOn());
+  renderDuo();
   applyTheme();
   renderMe();
 }
@@ -7280,6 +7362,7 @@ function checkEl(t, e, k, delay){
   if (t.bonus) el.title = t.pts
     ? 'Bonus — worth +' + t.pts + ' if you do it, nothing lost if you skip it.'
     : 'Tracked only — no points either way.';
+  if (t.auto === 'duolingo') el.title = 'Ticks itself when Duolingo shows new XP today (checked every 5 minutes). You can tick it yourself too.';
   el.innerHTML = `
     <span class="box"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
     <span class="ico">${t.icon}</span>

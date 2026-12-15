@@ -59,6 +59,11 @@ export default {
   async scheduled(event, env, ctx){
     // a foreign payment whose rate couldn't be fetched when it came in: try again
     ctx.waitUntil(handle(new Request('https://cron.internal/api/money-texts/convert', { method: 'POST' }), env, { internal: true }));
+    // German on Duolingo: every 5 minutes, and every minute in the last half hour before the day locks
+    const local = new Date(event.scheduledTime + Number(env.TZ_OFFSET_MINUTES ?? 330) * 60000);
+    const m = local.getUTCHours() * 60 + local.getUTCMinutes();
+    if (m % 5 === 0 || m >= 23 * 60 + 30)
+      ctx.waitUntil(handle(new Request('https://cron.internal/api/duolingo/sync', { method: 'POST' }), env, { internal: true }));
   },
 };
 
@@ -78,6 +83,7 @@ async function handle(request, env, { internal = false } = {}){
       if (env.READ_ONLY === '1' && request.method !== 'GET' && path !== '/api/write-test')
         throw new Bad('This bridge is read-only for now — nothing was changed. Log it in the app.', 403);
     }
+    if (path === '/api/duolingo/sync' && !internal) throw new Bad('Only the bridge itself runs this.', 404);
     const handler = ROUTES[`${request.method} ${path}`];
     if (!handler) throw new Bad(`No such endpoint: ${request.method} ${url.pathname}. GET /api/help lists them.`, 404);
     const ctx = await makeContext(request, env, url);
@@ -799,6 +805,44 @@ const ROUTES = {
     return { conversation: out };
   },
 
+  /* ---- German on Duolingo: read the public profile, keep a daily XP snapshot under _duolingo,
+     and tick the day's German task (the one with auto:'duolingo') once today's XP goes up.
+     Only today is ever ticked — a locked day is never touched. ---- */
+  'GET /api/duolingo': async ctx => ({ german: duoView((await ctx.fs.get('_duolingo')).value, ctx.today) }),
+  'POST /api/duolingo/sync': async ctx => {
+    const user = ctx.config.DUOLINGO_USER;
+    if (!user) return { skipped: 'no DUOLINGO_USER in the config' };
+    const res = await fetch(`https://www.duolingo.com/2017-06-30/users?username=${encodeURIComponent(user)}`,
+      { headers: { 'User-Agent': 'Mozilla/5.0 (kERNAL bridge)', Accept: 'application/json' } });
+    const u = res.ok ? ((await res.json().catch(() => ({}))).users || [])[0] : null;
+    if (!u || typeof u.totalXp !== 'number') throw new Bad(`Duolingo didn't send the profile for ${user} (${res.status}).`, 502);
+    const course = (u.courses || []).find(c => c.learningLanguage === 'de') || {};
+    const end = u.streakData && u.streakData.currentStreak && u.streakData.currentStreak.endDate;
+    let tick = false, d;
+    await change(ctx, '_duolingo', 'duolingo', cur => {
+      d = cur || { days: {} }; d.days = d.days || {};
+      const prior = Object.keys(d.days).filter(k => k < ctx.today).sort().pop();
+      const today = d.days[ctx.today] || {};
+      const gained = prior ? Math.max(0, u.totalXp - d.days[prior].xp) : null;    // null: nothing to compare with yet
+      const done = gained != null ? gained > 0 : end === ctx.today;
+      d.days[ctx.today] = { ...today, xp: u.totalXp, ...(gained != null ? { gained } : {}), done: !!(done || today.done) };
+      if (d.days[ctx.today].done && !today.ticked){ d.days[ctx.today].ticked = true; tick = true; }
+      for (const k of Object.keys(d.days).sort().slice(0, -120)) delete d.days[k];
+      Object.assign(d, { user, streak: u.streak || 0, streak_end: end || null, total_xp: u.totalXp, german_xp: course.xp ?? null });
+      // write only when something moved, so the log isn't rewritten every five minutes
+      if (cur && JSON.stringify({ ...cur, synced: 0 }) === JSON.stringify({ ...d, synced: 0 })) return cur;
+      d.synced = stamp(ctx);
+      return d;
+    }, { silent: true });
+    const task = tasksOf(ctx).find(t => t.auto === 'duolingo' && appliesOn(t, ctx.today));
+    if (tick && task) await change(ctx, ctx.today, 'German from Duolingo', cur => {
+      const e = Object.assign(blankDay(), cur || {});
+      e.checks = { ...(e.checks || {}), [task.id]: true };
+      return e;
+    }, { silent: true });
+    return { german: duoView(d, ctx.today), ticked: !!(tick && task) };
+  },
+
   'GET /api/log': async ctx => ({ changes: (await ctx.fs.recent(Math.min(Number(ctx.q('limit')) || 10, 30))).map(e => ({ at: e.at, what: e.what, undone: e.undone })) }),
   'POST /api/undo': async ctx => {
     const last = (await ctx.fs.recent(30)).find(e => !e.undone && !/^undo/.test(e.what));
@@ -948,6 +992,13 @@ const personView = p => ({ ...personBrief(p), about: p.about || '', reach: p.rea
   talks: [...(p.talks || [])].sort((a, b) => b.date.localeCompare(a.date)).map(t => ({ id: t.id, date: t.date, text: t.text })) });
 const tagCounts = list => { const m = {}; for (const p of list) for (const t of p.tags || []) m[t] = (m[t] || 0) + 1; return m; };
 
+/** The Duolingo snapshot as Claude reads it. */
+const duoView = (d, today) => !d ? null : ({
+  user: d.user, streak: d.streak, practised_today: !!(d.days && d.days[today] && d.days[today].done),
+  xp_today: d.days && d.days[today] ? (d.days[today].gained ?? null) : 0, total_xp: d.total_xp, german_course_xp: d.german_xp, synced: d.synced,
+  last_14_days: Object.keys(d.days || {}).sort().slice(-14).map(k => ({ date: k, practised: !!d.days[k].done, xp: d.days[k].gained ?? null })),
+});
+
 /** One item from a list, by id or by a bit of its text; asks back when it's ambiguous. */
 function pick(list, by, view, what){
   if (by.id){ const x = list.find(i => i.id === by.id); if (x) return x; throw new Bad(`No ${what} with id ${by.id}.`, 404); }
@@ -1012,5 +1063,6 @@ const HELP = [
   'GET  /api/money-texts?status=to_tag — expenses with no category yet (bank texts, ATM cash not split, card statement lines) · POST /api/spending-tag {id|match, date?, category, note?} — Food, Transport, Groceries, Bills & reloads, Subscriptions, Shopping, Gifts, Other ("none" takes it off)',
   'POST /api/cash-split {id|match?, parts:[{amount?, category, note?}], remove?: n|words|"all"} — ATM cash as it gets spent; a part with no amount takes all that is left; the ATM fee is Other by itself',
   'GET  /api/people?q=&tag=&kind= · GET /api/person?id|match · POST /api/person {name, role?, kind?, tags?, about?, reach?} · PATCH /api/person {id|match, name?, role?, kind?, tags?|add_tags?|remove_tags?, about?|about_append?, reach?|add_reach?} · POST /api/person/talk {id|match, date?, text} · PATCH /api/person/talk {id|match, talk, text?|append?, date?}',
+  'GET  /api/duolingo — German on Duolingo: streak, XP today, the last 14 days (synced every 5 minutes; the German task ticks itself)',
   'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back (not bank texts: answer those again instead)',
 ];

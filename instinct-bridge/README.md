@@ -28,7 +28,7 @@ connector needs no sign-in, so treat the whole address like a password. Claude C
 `https://<worker>.workers.dev/mcp` with the header `Authorization: Bearer <MCP_SECRET>`. With no
 `MCP_SECRET` set, or the wrong one, `/mcp` answers 404 like any unknown page.
 
-It offers 30 tools, each one of the REST actions below (same rules, change log and undo):
+It offers 31 tools, each one of the REST actions below (same rules, change log and undo):
 
 | Area | Tools |
 |---|---|
@@ -38,6 +38,7 @@ It offers 30 tools, each one of the REST actions below (same rules, change log a
 | Mind maps | `list_mind_maps`, `get_mind_map`, `create_mind_map`, `edit_mind_map`, `delete_mind_map` |
 | Money | `list_money_texts`, `answer_money_text`, `tag_spending`, `split_cash` |
 | Network | `list_people`, `get_person`, `add_person`, `update_person`, `add_conversation`, `edit_conversation` |
+| German | `get_german` |
 | Safety | `recent_changes`, `undo` |
 
 The server's instructions (sent when Claude connects) say how the app works: missed tasks

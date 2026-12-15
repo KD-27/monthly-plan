@@ -48,7 +48,7 @@ features, scoring, and folder layout. This file is the rules for changing it saf
   that must carry its own colour needs a matching rule in the DARK THEME block. Check both.
 
 ## Code gotchas
-- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards` and `_prefs`.
+- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards`, `_duolingo` and `_prefs`.
 - Bank texts (`_sms`) are counted in two places that must agree: `smsEffect`/`smsAnswer` in index.html and
   `effects()` in `instinct-bridge/src/money-texts.js`. Change both together. So are the spending categories:
   `SPEND_CATS`/`CAT_RULES`/`cashSplitAdd` in index.html and their copies in `money-texts.js`.

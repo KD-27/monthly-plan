@@ -87,12 +87,15 @@ const TOOLS = {
   add_conversation: ['POST', '/api/person/talk', 'Record a conversation with someone: the date and what we talked about.', obj({ ...PICK, match: str('Their name, or part of it.'), date: DATE, text: str('What we talked about.') }, ['text']), WRITE],
   edit_conversation: ['PATCH', '/api/person/talk', "Correct a conversation: its text or date. talk is the conversation's id, or words from it.", obj({ ...PICK, match: str('Their name, or part of it.'), talk: str('The conversation: its id or words from it.'), text: str('Replaces the text.'), append: str('Added to the end.'), date: DATE }, ['talk']), WRITE],
 
+  /* ---- German (Duolingo) ---- */
+  get_german: ['GET', '/api/duolingo', 'German on Duolingo: streak, whether I practised today and how much XP, the last 14 days. Synced from my Duolingo profile every 5 minutes; the German task ticks itself when today\'s XP goes up.', obj({}), READ],
+
   /* ---- safety ---- */
   recent_changes: ['GET', '/api/log', 'What was changed through here recently.', obj({ limit: num('How many (up to 30).') }), READ],
   undo: ['POST', '/api/undo', 'Take back the last change made through here (refused if the app changed it since). Bank-text answers are corrected by answering again instead.', obj({}), DEL],
 };
 
-const INSTRUCTIONS = `This is kERNAL (it was called Monthly Plan), my personal hub: my daily discipline tracker, plus money, notes, deadlines, mind maps and my network of people.
+const INSTRUCTIONS = `This is kERNAL (it was called Monthly Plan), my personal hub: my daily discipline tracker, plus money, notes, deadlines, mind maps and my network of people, and German on Duolingo (a scored daily task that ticks itself).
 - Each day has tasks I tick. Done tasks add their points; tasks NOT done subtract them. That is the point of the app (a Solo Leveling-style "System"), so never soften it. A day's score locks at midnight, Sri Lanka time. Days can be logged up to today, never ahead.
 - A day also has water (ml), sleep (hours), weight (kg), money spent (LKR), big purchases and a one-page journal. Money never enters the score.
 - From one message, catch every item and send them together in one log_day call. Never invent task names: use list_tasks, and offer did_you_mean when a phrase doesn't match.

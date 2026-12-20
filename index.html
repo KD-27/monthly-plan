@@ -6972,18 +6972,24 @@ const v3len = a => Math.hypot(a[0], a[1], a[2]), v3norm = a => { const l = v3len
 
 /** list: [{ id, name, sub, kind, tags }] → { S: sheets, P: people, segs: crossings, R: radius }. Pure, no DOM. */
 function ng3Layout(list){
+  // a sheet's key: 't:' + the tag, lower-cased, or 'k:' + a kind (p.sheetKind: Family, Work, Academic — Friend
+  // and Other cover too many to say anything)
+  const keysOf = p => [...new Set((p.tags || []).map(t => 't:' + t.toLowerCase()))].concat(p.sheetKind ? ['k:' + p.sheetKind] : []);
   const cnt = new Map(), label = new Map();
-  for (const p of list) for (const k of new Set((p.tags || []).map(t => t.toLowerCase()))) cnt.set(k, (cnt.get(k) || 0) + 1);
-  for (const p of list) for (const t of p.tags || []) if (!label.has(t.toLowerCase())) label.set(t.toLowerCase(), t);
+  for (const p of list) for (const k of keysOf(p)) cnt.set(k, (cnt.get(k) || 0) + 1);
+  for (const p of list){
+    for (const t of p.tags || []) if (!label.has('t:' + t.toLowerCase())) label.set('t:' + t.toLowerCase(), t);
+    if (p.sheetKind) label.set('k:' + p.sheetKind, NW_KINDS[p.sheetKind] || p.sheetKind);
+  }
   const keys = [...cnt].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]);
   const sIdx = new Map(keys.map((k, i) => [k, i]));
   let seed = 7; for (const ch of keys.join('|') + '#' + list.map(p => p.id).join(',')) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) >>> 0;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const unit = () => { const z = rnd() * 2 - 1, a = rnd() * Math.PI * 2, s = Math.sqrt(1 - z * z); return [s * Math.cos(a), s * Math.sin(a), z]; };
-  const S = keys.map(k => ({ key:k, label:label.get(k), m:[], c:v3mul(unit(), 60 + rnd() * 90), n:unit() }));
+  const S = keys.map(k => ({ key:k, label:label.get(k), kind:k.startsWith('k:') ? k.slice(2) : null, m:[], c:v3mul(unit(), 60 + rnd() * 90), n:unit() }));
   const P = list.map(p => {
-    const ss = [...new Set((p.tags || []).map(t => sIdx.get(t.toLowerCase())).filter(i => i != null))];
-    const extra = [...new Map((p.tags || []).filter(t => !sIdx.has(t.toLowerCase())).map(t => [t.toLowerCase(), t])).values()];
+    const ss = [...new Set(keysOf(p).map(k => sIdx.get(k)).filter(i => i != null))];
+    const extra = [...new Map((p.tags || []).filter(t => !sIdx.has('t:' + t.toLowerCase())).map(t => [t.toLowerCase(), t])).values()];
     return { id:p.id, name:p.name, sub:p.sub || '', kind:p.kind, ss, extra, x:null };
   });
   P.forEach((p, i) => p.ss.forEach(s => S[s].m.push(i)));
@@ -7030,7 +7036,7 @@ function ng3Layout(list){
     for (const p of P) p.x = p.ss.length ? v3mul(p.x, 0.997) : v3add(p.x, v3mul(v3sub([0, 240, 0], p.x), 0.01));
   }
   let segs = [];
-  for (let round = 0; round < 120; round++){
+  for (let round = 0; round < 240; round++){
   for (let k = 0; k < 60; k++) for (const p of P) for (const s of p.ss){            // exactly on every sheet of theirs
     const n = S[s].n; p.x = v3sub(p.x, v3mul(n, v3dot(v3sub(p.x, S[s].c), n)));
   }
@@ -7080,7 +7086,11 @@ function ng3Layout(list){
   let R = 60;
   for (const p of P) R = Math.max(R, v3len(p.x) + 30);
   for (const s of S) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) R = Math.max(R, v3len(v3add(s.c, v3add(v3mul(s.u, a * s.hu), v3mul(s.v, b * s.hv)))));
-  return { S, P, segs, R };
+  // the floor: just under the lowest person or sheet corner (y grows downward on screen)
+  let floor = 60;
+  for (const p of P) floor = Math.max(floor, p.x[1] + 40);
+  for (const s of S) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) floor = Math.max(floor, s.c[1] + a * s.u[1] * s.hu + b * s.v[1] * s.hv + 20);
+  return { S, P, segs, R, floor };
 }
 
 const NG3_VIEW = { yaw:-0.55, pitch:0.38, zoom:1, px:0, py:0 };
@@ -7098,8 +7108,9 @@ function ng3Proj(x){
   return { x: NG3.w / 2 + NG3.px + X * f, y: NG3.h / 2 - 8 + NG3.py + Y * f, z: Z2, f };
 }
 function ng3Render(){
-  const list = nwAll().map(p => ({ id:p.id, name:p.name, sub:p.role || '', kind:p.kind, tags:p.tags || [] }));
-  const sig = JSON.stringify(list.map(p => [p.id, p.name, p.tags]));
+  const list = nwAll().map(p => ({ id:p.id, name:p.name, sub:p.role || '', kind:p.kind, tags:p.tags || [],
+    sheetKind: ['family', 'work', 'academic'].includes(p.kind) ? p.kind : null }));
+  const sig = JSON.stringify(list.map(p => [p.id, p.name, p.tags, p.sheetKind]));
   if (sig !== NG3.sig){ NG3.sig = sig; NG3.L = ng3Layout(list); ng3Legend(); }
   ng3Size(); ng3Draw(); ng3Loop();
 }
@@ -7125,7 +7136,7 @@ function ng3Lit(){
   // the sheets themselves stay hidden until something is looked at: the active person's, the active tag's,
   // or the tag being searched for
   const q = (NW.q || '').trim().toLowerCase();
-  const sVis = S.map((s, i) => h ? (h.t === 'p' ? P[h.i].ss.includes(i) : h.i === i) : s.label.toLowerCase() === q);
+  const sVis = S.map((s, i) => h ? (h.t === 'p' ? P[h.i].ss.includes(i) : h.i === i) : s.kind ? NW.filter === s.kind : s.label.toLowerCase() === q);
   return { pOn, sVis };
 }
 function ng3Draw(){
@@ -7136,6 +7147,7 @@ function ng3Draw(){
   const ink = V('--ink'), ink2 = V('--ink-2'), ink3 = V('--ink-3'), surf = V('--surface');
   const dark = document.documentElement.dataset.theme === 'dark', font = getComputedStyle(document.body).fontFamily;
   const { pOn, sVis } = ng3Lit(), act = ng3Active(), anyVis = sVis.some(Boolean), items = [], boxes = [];
+  ng3Room(g, css, font, pOn);
   const hit = (b, list) => list.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
   // names: the lit and the nearest first; one that would cover another waits for a turn or a look
   g.font = `650 12px ${font}`;
@@ -7154,7 +7166,7 @@ function ng3Draw(){
       const col = ng3Col(css, i);
       g.beginPath(); pts.forEach((q, k) => k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath();
       g.fillStyle = ng3Alpha(col, dark ? 0.17 : 0.13); g.fill();
-      g.strokeStyle = ng3Alpha(col, 0.75); g.lineWidth = 1.5; g.stroke();
+      g.strokeStyle = ng3Alpha(col, 0.75); g.lineWidth = 1.5; if (s.kind) g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]);
     } });
   });
   for (const sg of segs){
@@ -7204,32 +7216,48 @@ function ng3Draw(){
     const x = b.x, y = b.y + 10, dim = (act || anyVis) && !sVis[i];
     g.globalAlpha = dim ? 0.35 : 1;
     g.fillStyle = ng3Alpha(surf, 0.9); g.beginPath(); g.roundRect(x - 4, y - 10, tw + 26, 20, 10); g.fill();
-    g.strokeStyle = ng3Alpha(ng3Col(css, i), sVis[i] ? 0.9 : 0.45); g.lineWidth = 1.2; g.stroke();
+    g.strokeStyle = ng3Alpha(ng3Col(css, i), sVis[i] ? 0.9 : 0.45); g.lineWidth = 1.2; if (s.kind) g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]);
     g.fillStyle = ng3Col(css, i); g.beginPath(); g.arc(x + 5, y, 4, 0, Math.PI * 2); g.fill();
     g.fillStyle = ink; g.fillText(s.label, x + 14, y);
     g.globalAlpha = 1;
   });
-  ng3Axes(g, css, font);
 }
-/** A small X / Y / Z gizmo in the corner that turns with the view, so you can tell which way is which. */
-function ng3Axes(g, css, font){
-  const ox = NG3.w - 46, oy = NG3.h - (PHONE ? 104 : 78), L = 24;
-  const cy = Math.cos(NG3.yaw), sy = Math.sin(NG3.yaw), cp = Math.cos(NG3.pitch), sp = Math.sin(NG3.pitch);
-  const rot = v => { const X = v[0] * cy + v[2] * sy, Z = -v[0] * sy + v[2] * cy; return { x: X, y: v[1] * cp - Z * sp, z: v[1] * sp + Z * cp }; };
-  g.fillStyle = ng3Alpha(css.getPropertyValue('--surface-2').trim() || '#ffffff', 0.85);
-  g.beginPath(); g.arc(ox, oy, L + 12, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = ng3Alpha(css.getPropertyValue('--ink-3').trim(), 0.35); g.lineWidth = 1; g.stroke();
-  const ax = [['X', [1, 0, 0], '--cat-8'], ['Y', [0, -1, 0], '--cat-6'], ['Z', [0, 0, 1], '--cat-1']]
-    .map(([t, v, c]) => ({ t, r: rot(v), c: css.getPropertyValue(c).trim() })).sort((a, b) => b.r.z - a.r.z);
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 10.5px ${font}`; g.lineCap = 'round';
-  for (const a of ax){
-    const ex = ox + a.r.x * L, ey = oy + a.r.y * L, back = a.r.z > 0.2;
-    g.globalAlpha = back ? 0.45 : 1;
-    g.beginPath(); g.moveTo(ox, oy); g.lineTo(ex, ey); g.strokeStyle = a.c; g.lineWidth = 2; g.stroke();
-    g.beginPath(); g.arc(ex, ey, 2.5, 0, Math.PI * 2); g.fillStyle = a.c; g.fill();
-    g.fillStyle = css.getPropertyValue('--ink').trim(); g.fillText(a.t, ox + a.r.x * (L + 8), oy + a.r.y * (L + 8));
+/** The room the network stands in: a floor grid that recedes in perspective, the X / Y / Z axes through the
+   middle, and under each person a shadow on the floor with a faint line up to them — so depth and height read. */
+function ng3Room(g, css, font, pOn){
+  const { P, R, floor } = NG3.L, V = k => css.getPropertyValue(k).trim(), ink3 = V('--ink-3');
+  const raw = R / 5, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
+  const n = Math.max(2, Math.ceil(R * 0.95 / step)), E = n * step;
+  const line = (a, b, col, w, dash) => { const p = ng3Proj(a), q = ng3Proj(b);
+    g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.stroke(); g.setLineDash([]); };
+  // the floor: each line in short pieces, fainter with distance
+  for (let k = -n; k <= n; k++){
+    for (const along of [0, 2]){
+      for (let j = -n; j < n; j++){
+        const a = [0, floor, 0], b = [0, floor, 0];
+        a[along] = k * step; b[along] = k * step; a[2 - along] = j * step; b[2 - along] = (j + 1) * step;
+        const z = (ng3Proj(a).z + ng3Proj(b).z) / 2, fade = Math.max(0.25, Math.min(1, 1 - z / (R * 2)));
+        line(a, b, ng3Alpha(ink3, (k === 0 ? 0.34 : 0.16) * fade), k === 0 ? 1.1 : 0.8);
+      }
+    }
   }
-  g.globalAlpha = 1; g.lineCap = 'butt';
+  // shadows: where each person stands over the floor
+  P.forEach((p, i) => {
+    const f = [p.x[0], floor, p.x[2]], q = ng3Proj(f), a = pOn[i] ? 1 : 0.3;
+    line(p.x, f, ng3Alpha(ink3, 0.22 * a), 1, [2, 3]);
+    g.beginPath(); g.ellipse(q.x, q.y, 5 * q.f / NG3.fit, Math.max(1.2, 5 * q.f / NG3.fit * Math.abs(Math.sin(NG3.pitch))), 0, 0, Math.PI * 2);
+    g.fillStyle = ng3Alpha(ink3, 0.3 * a); g.fill();
+  });
+  // the axes, through the middle: X and Z along the floor's centre lines lifted to the middle, Y standing up from the floor
+  const A = E * 0.8, top = Math.max(-A, Math.min(-60, ...P.map(p => p.x[1] - 50)));   // Y stops just above the highest person
+  g.font = `700 11px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [t, a, b, c] of [['X', [-A, 0, 0], [A, 0, 0], '--cat-8'], ['Y', [0, floor, 0], [0, top, 0], '--cat-6'], ['Z', [0, 0, -A], [0, 0, A], '--cat-1']]){
+    const col = V(c);
+    line(a, b, ng3Alpha(col, 0.55), 1.4);
+    const e = ng3Proj(b);
+    g.beginPath(); g.arc(e.x, e.y, 3, 0, Math.PI * 2); g.fillStyle = col; g.fill();
+    g.fillStyle = V('--ink'); g.fillText(t, e.x + 10, e.y - 8);
+  }
 }
 function ng3Hit(x, y){
   const { S, P } = NG3.L;
@@ -7250,7 +7278,7 @@ function ng3Tip(h, touch){
     nwTip.style.left = p.scr.x + 'px'; nwTip.style.top = (p.scr.y - 10) + 'px';
   } else {
     const s = S[h.i];
-    nwTip.innerHTML = `<b>${escHtml(s.label)}</b><em>Tag · ${s.m.length} people · ${touch ? 'tap again' : 'click'} to show just them</em>`;
+    nwTip.innerHTML = `<b>${escHtml(s.label)}</b><em>${s.kind ? 'Kind' : 'Tag'} · ${s.m.length} people · ${touch ? 'tap again' : 'click'} to show just them</em>`;
     nwTip.style.left = (s.lab.x + s.lab.w / 2) + 'px'; nwTip.style.top = s.lab.y + 'px';
   }
   nwTip.classList.add('on');
@@ -7351,6 +7379,7 @@ const ng3Up = e => {
   if (e.pointerType !== 'mouse' && !ng3Same(NG3.pick, h)){ NG3.pick = h; ng3Draw(); ng3Tip(h, true); return; }
   NG3.pick = null; ng3SetHover(null); ng3Tip(null);
   if (h.t === 'p'){ nwOpenTab(NG3.L.P[h.i].id); NW.mode = 'view'; NW.talk = null; renderNetwork(true); nwDetail.scrollTop = 0; }
+  else if (NG3.L.S[h.i].kind){ const k = NG3.L.S[h.i].kind; NW.filter = NW.filter === k ? 'all' : k; renderNwSide(); nwGraphDim(); }
   else { const lab = NG3.L.S[h.i].label; NW.q = NW.q.toLowerCase() === lab.toLowerCase() ? '' : lab; NW.filter = 'all';
          document.getElementById('nwSearch').value = NW.q; renderNwSide(); nwGraphDim(); }
 };

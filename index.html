@@ -1301,6 +1301,15 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .ng-play:hover{ background:var(--hover); }
 .ng-play:active{ transform:scale(.96); }
 .ng-play[disabled]{ opacity:.6; pointer-events:none; }
+/* 3D: tags as sheets (a canvas in place of the SVG graph) */
+.ng3, .ng3-legend, .ng3-hint{ display:none; }
+.nw-graph.d3 .ng, .nw-graph.d3 #nwPlay, .nw-graph.d3 .ng-legend, .nw-graph.d3 .ng-hint{ display:none; }
+.nw-graph.d3 .ng3{ display:block; width:100%; height:100%; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+.nw-graph.d3 .ng3.panning{ cursor:grabbing; }
+.nw-graph.d3 .ng3-legend{ position:absolute; left:14px; bottom:12px; right:300px; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11.5px; color:var(--ink-2); pointer-events:none; }
+.ng3-legend span{ display:flex; align-items:center; gap:6px; }
+.ng3-legend i{ width:10px; height:10px; border-radius:3px; }
+.nw-graph.d3 .ng3-hint{ display:block; position:absolute; right:14px; bottom:12px; font-size:11px; color:var(--ink-3); pointer-events:none; }
 /* Animate: nodes pop in one at a time, then each link draws itself from one end to the other */
 .ng.pre .ng-n:not(.in), .ng.pre .ng-l:not(.in){ opacity:0; }
 .ng.pre .ng-n.in circle{ animation:ngPop .5s var(--spring) both; transform-box:fill-box; transform-origin:center; }
@@ -1848,7 +1857,8 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root.phone .nw-mapbtn{ display:flex; align-items:center; gap:8px; margin:0 12px 8px; padding:10px 12px; border-radius:var(--r-md);
   font-size:13.5px; font-weight:600; color:var(--ink); background:var(--surface); border:1px solid var(--line); }
 :root.phone .nw-gback{ display:inline-flex; position:absolute; z-index:2; top:10px; left:12px; margin:0; background:var(--surface); box-shadow:var(--shadow-sm); }
-:root.phone .ng-hint{ display:none; }
+:root.phone .ng-hint, :root.phone .nw-graph.d3 .ng3-hint{ display:none; }
+:root.phone .nw-graph.d3 .ng3-legend{ right:14px; }
 :root.phone .ng-legend{ right:14px; }
 :root.phone .nw-back{ display:inline-flex; align-items:center; gap:4px; margin:0 0 12px -4px; padding:6px 8px; border-radius:99px; font-size:13.5px; font-weight:600; color:var(--ink-2); }
 :root.phone .nw-d-head{ gap:12px; margin-bottom:18px; }
@@ -2090,8 +2100,11 @@ textarea.nw-in[name=text]{ min-height:150px; }
       <div class="nw-graph" id="nwGraph">
         <button class="nw-back nw-gback" type="button" id="nwGraphBack">‹ People</button>
         <svg class="ng" id="nwSvg" aria-label="Your people and their tags, linked"></svg>
+        <canvas class="ng3" id="nw3d" aria-label="Your people in 3D: each shared tag is a sheet, people sit where their sheets cross"></canvas>
         <div class="ng-tip" id="nwTip" role="status"></div>
         <div class="ng-btns">
+          <button class="ng-play" id="nw3dBtn" type="button" title="See tags as sheets in 3D: people sit where their groups cross">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8 20.5 7.5v9L12 21.2 3.5 16.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9.2"/></svg><span>3D</span></button>
           <button class="ng-play" id="nwCentre" type="button" title="Bring the whole network back to the middle (or double-click empty space)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg><span>Centre</span></button>
           <button class="ng-play" id="nwPlay" type="button" title="Draw the network again, one node and link at a time">
@@ -2100,6 +2113,8 @@ textarea.nw-in[name=text]{ min-height:150px; }
         <div class="ng-legend" aria-hidden="true">
           <span><i class="lg-p"></i>Person</span><span><i class="lg-t"></i>Tag</span><span><i class="lg-k"></i>Friend · Family · Work · Academic · Other</span>
         </div>
+        <div class="ng3-legend" id="ng3Legend" aria-hidden="true"></div>
+        <div class="ng3-hint">Drag to turn · scroll to zoom · dashed line: people in both · click a sheet's name to filter</div>
         <div class="ng-hint">Drag to move · scroll to zoom · double-click to fit · click a person to open, a tag to filter</div>
         <div class="ng-empty" id="nwGraphEmpty"></div>
       </div>
@@ -6706,6 +6721,10 @@ const NG_NAMES_UPTO = 25, NG_TAGS_UPTO = 40, NG_READ_AT = 1.4;
 const NG = { nodes:[], links:[], byId:new Map(), pos:new Map(), sig:'', k:1, tx:0, ty:0, user:false,
              alpha:0, raf:0, hover:null, drag:null, w:0, h:0, timers:[] };
 const nwSvg = document.getElementById('nwSvg'), nwTip = document.getElementById('nwTip');
+const nw3d = document.getElementById('nw3d'), nwGraphEl = document.getElementById('nwGraph');
+const NG3 = { on:false, sig:'', L:null, yaw:-0.55, pitch:0.38, zoom:1, fit:1, spin:true, raf:0, glide:0,
+              drag:null, pinch:null, ptrs:new Map(), hover:null, w:0, h:0 };
+try { NG3.on = localStorage.getItem('monthlyPlan.net3d') === '1'; } catch {}
 const SVGNS = 'http://www.w3.org/2000/svg';
 function nwGraphData(){
   const nodes = [], links = [], tags = new Map();
@@ -6741,6 +6760,7 @@ function nwGraph(){
     ngBuild(); ngHeat(1);
   } else { ngDraw(); ngHeat(0.12); }
   nwGraphDim();
+  if (NG3.on) ng3Render();
 }
 function ngSize(){
   const r = nwSvg.getBoundingClientRect(); NG.w = r.width || 600; NG.h = r.height || 400;
@@ -6763,7 +6783,7 @@ function ngBuild(){
 }
 /** On screen: the window open, the graph showing (on the phone, the map open), the app in front. */
 const ngLive = () => nwEl.classList.contains('on') && nwCenter.classList.contains('show-graph') && !document.hidden && (!PHONE || nwEl.classList.contains('has-sel'));
-function ngHeat(a){ NG.alpha = Math.max(NG.alpha, a); if (!NG.raf && ngLive()) NG.raf = requestAnimationFrame(ngTick); }
+function ngHeat(a){ NG.alpha = Math.max(NG.alpha, a); if (!NG.raf && !NG3.on && ngLive()) NG.raf = requestAnimationFrame(ngTick); }
 document.addEventListener('visibilitychange', () => { if (ngLive()) ngHeat(0.05); });
 function ngTick(){
   NG.raf = 0;
@@ -6826,6 +6846,7 @@ function ngDraw(){
 }
 /** The search and the Friend / Family… filter fade everyone they leave out (and tags none of the rest carry). */
 function nwGraphDim(){
+  if (NG3.on) ng3Draw();
   if (!NG.nodes.length) return;
   const all = nwAll(), shown = new Set(nwShown().map(p => 'p:' + p.id)), every = shown.size === all.length;
   const lit = new Set(shown);
@@ -6921,6 +6942,7 @@ function ngAnimate(){
 document.getElementById('nwPlay').addEventListener('click', ngAnimate);
 /** Glide back to the whole network in the middle — after panning or zooming away. */
 function ngCentre(){
+  if (NG3.on) return ng3Centre();
   if (!NG.nodes.length) return;
   const from = { k: NG.k, tx: NG.tx, ty: NG.ty };
   ngFit(); const to = { k: NG.k, tx: NG.tx, ty: NG.ty };
@@ -6937,6 +6959,353 @@ function ngCentre(){
 document.getElementById('nwCentre').addEventListener('click', ngCentre);
 nwSvg.addEventListener('dblclick', e => { if (e.target.closest('[data-node]')) return; NG.user = false; ngFit(); ngDraw(); });   // double-click: fit it all again
 new ResizeObserver(() => { if (!nwCenter.classList.contains('show-graph')) return; ngSize(); if (!NG.user) ngFit(); ngDraw(); }).observe(nwSvg);
+
+/* ---- the 3D view: every tag shared by two or more people is a sheet; a person sits on each of their
+   sheets, so someone in two groups sits on the line where those two sheets cross (three: where three
+   meet). Sheets that share nobody are pushed apart until they can't touch, so a crossing on screen is
+   always real. One-person tags are small labels under the name. Laid out once per change of the network
+   (a seeded relaxation, so the same network always gives the same picture), drawn on a canvas. */
+const v3add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], v3sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const v3mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const v3cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const v3len = a => Math.hypot(a[0], a[1], a[2]), v3norm = a => { const l = v3len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/** list: [{ id, name, sub, kind, tags }] → { S: sheets, P: people, segs: crossings, R: radius }. Pure, no DOM. */
+function ng3Layout(list){
+  const cnt = new Map(), label = new Map();
+  for (const p of list) for (const k of new Set((p.tags || []).map(t => t.toLowerCase()))) cnt.set(k, (cnt.get(k) || 0) + 1);
+  for (const p of list) for (const t of p.tags || []) if (!label.has(t.toLowerCase())) label.set(t.toLowerCase(), t);
+  const keys = [...cnt].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]);
+  const sIdx = new Map(keys.map((k, i) => [k, i]));
+  let seed = 7; for (const ch of keys.join('|') + '#' + list.map(p => p.id).join(',')) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const unit = () => { const z = rnd() * 2 - 1, a = rnd() * Math.PI * 2, s = Math.sqrt(1 - z * z); return [s * Math.cos(a), s * Math.sin(a), z]; };
+  const S = keys.map(k => ({ key:k, label:label.get(k), m:[], c:v3mul(unit(), 60 + rnd() * 90), n:unit() }));
+  const P = list.map(p => {
+    const ss = [...new Set((p.tags || []).map(t => sIdx.get(t.toLowerCase())).filter(i => i != null))];
+    const extra = [...new Map((p.tags || []).filter(t => !sIdx.has(t.toLowerCase())).map(t => [t.toLowerCase(), t])).values()];
+    return { id:p.id, name:p.name, sub:p.sub || '', kind:p.kind, ss, extra, x:null };
+  });
+  P.forEach((p, i) => p.ss.forEach(s => S[s].m.push(i)));
+  P.forEach(p => { p.x = p.ss.length ? v3add(v3mul(p.ss.reduce((a, s) => v3add(a, S[s].c), [0, 0, 0]), 1 / p.ss.length), v3mul(unit(), 25))
+                                     : v3add([0, 240, 0], v3mul(unit(), 60)); });
+  const share = S.map(() => S.map(() => false));
+  P.forEach(p => p.ss.forEach(a => p.ss.forEach(b => { if (a !== b) share[a][b] = true; })));
+  const radius = s => { let r = 0; for (const i of s.m){ const d = v3sub(P[i].x, s.c); r = Math.max(r, v3len(v3sub(d, v3mul(s.n, v3dot(d, s.n))))); } return r + 46; };
+  const GAP = 92, APART = 30;
+  let rad = S.map(radius);
+  for (let it = 0; it < 1400; it++){
+    if (it % 10 === 0) rad = S.map(radius);
+    for (const s of S){                                  // onto the sheet; the sheet tilts and slides to meet them
+      const mean = [0, 0, 0];
+      for (const i of s.m){
+        const p = P[i], d = v3sub(p.x, s.c), off = v3dot(d, s.n);
+        p.x = v3sub(p.x, v3mul(s.n, off * 0.3));
+        s.c = v3add(s.c, v3mul(s.n, off * 0.06));
+        s.n = v3norm(v3sub(s.n, v3mul(d, 0.08 * off / (v3dot(d, d) + 400))));
+        mean[0] += p.x[0]; mean[1] += p.x[1]; mean[2] += p.x[2];
+      }
+      if (s.m.length){ let dl = v3sub(v3mul(mean, 1 / s.m.length), s.c); dl = v3sub(dl, v3mul(s.n, v3dot(dl, s.n))); s.c = v3add(s.c, v3mul(dl, 0.15)); }
+    }
+    for (let a = 0; a < S.length; a++) for (let b = a + 1; b < S.length; b++){
+      const A = S[a], B = S[b];
+      if (share[a][b]){                                  // sheets that meet do so at a clear angle
+        const dd = v3dot(A.n, B.n);
+        if (Math.abs(dd) > 0.3){ A.n = v3norm(v3sub(A.n, v3mul(B.n, dd * 0.05))); B.n = v3norm(v3sub(B.n, v3mul(A.n, dd * 0.05))); }
+      } else {                                           // strangers: their bounding balls never touch
+        const v = v3sub(B.c, A.c), L = v3len(v) || 0.01, need = rad[a] + rad[b] + APART;
+        if (L < need){
+          const dir = v3mul(v, 1 / L), push = Math.min(2.5, (need - L) * 0.08);   // capped: a big push spreads a sheet's people, which grows its ball, which pushes harder…
+          A.c = v3sub(A.c, v3mul(dir, push)); B.c = v3add(B.c, v3mul(dir, push));
+          for (const i of A.m) if (!B.m.includes(i)) P[i].x = v3sub(P[i].x, v3mul(dir, push));
+          for (const i of B.m) if (!A.m.includes(i)) P[i].x = v3add(P[i].x, v3mul(dir, push));
+        }
+      }
+    }
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++){   // people keep room for their names
+      const v = v3sub(P[j].x, P[i].x), L = v3len(v);
+      if (L < GAP){ const dir = L > 0.01 ? v3mul(v, 1 / L) : unit(), f = (GAP - L) * 0.2; P[i].x = v3sub(P[i].x, v3mul(dir, f)); P[j].x = v3add(P[j].x, v3mul(dir, f)); }
+    }
+    for (const s of S) s.c = v3mul(s.c, 0.997);
+    for (const p of P) p.x = p.ss.length ? v3mul(p.x, 0.997) : v3add(p.x, v3mul(v3sub([0, 240, 0], p.x), 0.01));
+  }
+  let segs = [];
+  for (let round = 0; round < 120; round++){
+  for (let k = 0; k < 60; k++) for (const p of P) for (const s of p.ss){            // exactly on every sheet of theirs
+    const n = S[s].n; p.x = v3sub(p.x, v3mul(n, v3dot(v3sub(p.x, S[s].c), n)));
+  }
+  // centre the whole thing, then size each sheet to its people (a rectangle along their spread)
+  const all = [...P.map(p => p.x), ...S.map(s => s.c)], mid = v3mul(all.reduce(v3add, [0, 0, 0]), 1 / (all.length || 1));
+  P.forEach(p => { p.x = v3sub(p.x, mid); }); S.forEach(s => { s.c = v3sub(s.c, mid); });
+  for (const s of S){
+    let u = v3norm(v3cross(s.n, Math.abs(s.n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), v = v3cross(s.n, u);
+    const pts = s.m.map(i => { const d = v3sub(P[i].x, s.c); return [v3dot(d, u), v3dot(d, v)]; });
+    const mx = pts.reduce((a, q) => a + q[0], 0) / pts.length, my = pts.reduce((a, q) => a + q[1], 0) / pts.length;
+    let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of pts){ sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), cu = Math.cos(th), su = Math.sin(th);
+    [u, v] = [v3add(v3mul(u, cu), v3mul(v, su)), v3sub(v3mul(v, cu), v3mul(u, su))];
+    const q = s.m.map(i => { const d = v3sub(P[i].x, s.c); return [v3dot(d, u), v3dot(d, v)]; });
+    const PAD = 38, MIN = 52;
+    let u0 = Math.min(...q.map(a => a[0])) - PAD, u1 = Math.max(...q.map(a => a[0])) + PAD;
+    let w0 = Math.min(...q.map(a => a[1])) - PAD, w1 = Math.max(...q.map(a => a[1])) + PAD;
+    if (u1 - u0 < MIN * 2){ const m = (u0 + u1) / 2; u0 = m - MIN; u1 = m + MIN; }
+    if (w1 - w0 < MIN * 2){ const m = (w0 + w1) / 2; w0 = m - MIN; w1 = m + MIN; }
+    s.c = v3add(s.c, v3add(v3mul(u, (u0 + u1) / 2), v3mul(v, (w0 + w1) / 2)));
+    s.u = u; s.v = v; s.hu = (u1 - u0) / 2; s.hv = (w1 - w0) / 2;
+  }
+  // where two sheets cross: the line both planes hold, clipped to both rectangles
+  segs = [];
+  for (let a = 0; a < S.length; a++) for (let b = a + 1; b < S.length; b++){
+    const A = S[a], B = S[b], L = v3cross(A.n, B.n), l2 = v3dot(L, L);
+    if (l2 < 1e-6) continue;
+    const p0 = v3mul(v3add(v3mul(v3cross(B.n, L), v3dot(A.n, A.c)), v3mul(v3cross(L, A.n), v3dot(B.n, B.c))), 1 / l2);
+    let t0 = -Infinity, t1 = Infinity;
+    for (const s of [A, B]) for (const [ax, h] of [[s.u, s.hu], [s.v, s.hv]]){
+      const o = v3dot(v3sub(p0, s.c), ax), k = v3dot(L, ax);
+      if (Math.abs(k) < 1e-9){ if (Math.abs(o) > h){ t0 = 1; t1 = 0; } continue; }
+      const ta = (-h - o) / k, tb = (h - o) / k; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
+    }
+    if (t1 > t0) segs.push({ a, b, share:share[a][b], p:v3add(p0, v3mul(L, t0)), q:v3add(p0, v3mul(L, t1)) });
+  }
+  // two sheets that share nobody still touch: slide them (and only their own people) apart, and measure again
+  const bad = segs.filter(sg => !sg.share);
+  if (!bad.length) break;
+  for (const sg of bad){
+    const A = S[sg.a], B = S[sg.b], v = v3sub(B.c, A.c), dir = v3len(v) > 0.01 ? v3norm(v) : unit(), d = 14 + round;
+    A.c = v3sub(A.c, v3mul(dir, d)); B.c = v3add(B.c, v3mul(dir, d));
+    for (const i of A.m) if (!B.m.includes(i)) P[i].x = v3sub(P[i].x, v3mul(dir, d));
+    for (const i of B.m) if (!A.m.includes(i)) P[i].x = v3add(P[i].x, v3mul(dir, d));
+  }
+  }
+  let R = 60;
+  for (const p of P) R = Math.max(R, v3len(p.x) + 30);
+  for (const s of S) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) R = Math.max(R, v3len(v3add(s.c, v3add(v3mul(s.u, a * s.hu), v3mul(s.v, b * s.hv)))));
+  return { S, P, segs, R };
+}
+
+const NG3_VIEW = { yaw:-0.55, pitch:0.38, zoom:1 };
+const ng3Reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function ng3Size(){
+  const r = nw3d.getBoundingClientRect(), d = devicePixelRatio || 1;
+  NG3.w = r.width || 600; NG3.h = r.height || 400;
+  nw3d.width = Math.round(NG3.w * d); nw3d.height = Math.round(NG3.h * d);
+  if (NG3.L) NG3.fit = Math.min(NG3.w, NG3.h - 70) * 0.6 / NG3.L.R;
+}
+function ng3Proj(x){
+  const cy = Math.cos(NG3.yaw), sy = Math.sin(NG3.yaw), cp = Math.cos(NG3.pitch), sp = Math.sin(NG3.pitch);
+  const X = x[0] * cy + x[2] * sy, Z = -x[0] * sy + x[2] * cy, Y = x[1] * cp - Z * sp, Z2 = x[1] * sp + Z * cp;
+  const f = 1100 / (1100 + Z2 * NG3.zoom) * NG3.fit * NG3.zoom;
+  return { x: NG3.w / 2 + X * f, y: NG3.h / 2 - 8 + Y * f, z: Z2, f };
+}
+function ng3Render(){
+  const list = nwAll().map(p => ({ id:p.id, name:p.name, sub:p.role || '', kind:p.kind, tags:p.tags || [] }));
+  const sig = JSON.stringify(list.map(p => [p.id, p.name, p.tags]));
+  if (sig !== NG3.sig){ NG3.sig = sig; NG3.L = ng3Layout(list); ng3Legend(); }
+  ng3Size(); ng3Draw(); ng3Loop();
+}
+const ng3Col = (css, i) => i < 8 ? css.getPropertyValue('--cat-' + (i + 1)).trim() : css.getPropertyValue('--ink-3').trim();
+function ng3Legend(){
+  const css = getComputedStyle(document.documentElement), S = NG3.L.S;
+  document.getElementById('ng3Legend').innerHTML = S.slice(0, 8).map((s, i) => `<span><i style="background:${ng3Col(css, i)}"></i>${escHtml(s.label)}</span>`).join('')
+    + (S.length > 8 ? `<span><i style="background:${ng3Col(css, 8)}"></i>${S.length - 8} more</span>` : '')
+    + (S.length ? '' : '<span>Tags shared by two or more people become sheets</span>');
+}
+function ng3Alpha(hex, a){
+  const h = hex.replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, c => c + c) : h, 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+/** Who is lit: the search / kind filter, then a hovered person (their sheets) or a hovered sheet (its people). */
+function ng3Lit(){
+  const { S, P } = NG3.L, shown = new Set(nwShown().map(p => p.id)), every = shown.size === nwAll().length;
+  const pOn = P.map(p => every || shown.has(p.id)), sOn = S.map(s => every || s.m.some(i => pOn[i]));
+  const h = NG3.hover;
+  if (h && h.t === 'p'){ P.forEach((p, i) => { pOn[i] = pOn[i] && (i === h.i || p.ss.some(s => P[h.i].ss.includes(s))); }); S.forEach((s, i) => { sOn[i] = sOn[i] && P[h.i].ss.includes(i); }); }
+  if (h && h.t === 's'){ P.forEach((p, i) => { pOn[i] = pOn[i] && p.ss.includes(h.i); }); S.forEach((s, i) => { sOn[i] = sOn[i] && i === h.i; }); }
+  return { pOn, sOn };
+}
+function ng3Draw(){
+  if (!NG3.on || !NG3.L) return;
+  const g = nw3d.getContext('2d'), d = devicePixelRatio || 1, { S, P, segs } = NG3.L;
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, NG3.w, NG3.h);
+  const css = getComputedStyle(document.documentElement), V = k => css.getPropertyValue(k).trim();
+  const ink = V('--ink'), ink2 = V('--ink-2'), ink3 = V('--ink-3'), surf = V('--surface');
+  const dark = document.documentElement.dataset.theme === 'dark', font = getComputedStyle(document.body).fontFamily;
+  const { pOn, sOn } = ng3Lit(), items = [], boxes = [];
+  const free = b => !boxes.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
+  g.font = `650 12px ${font}`;
+  P.map((p, i) => { p.scr = ng3Proj(p.x); return i; }).sort((a, b) => P[a].scr.z - P[b].scr.z).forEach(i => {
+    const p = P[i], q = p.scr, sel = NG3.hover && NG3.hover.t === 'p' && NG3.hover.i === i;
+    const w = Math.max(g.measureText(p.name).width, p.extra.length ? g.measureText(p.extra.join(' · ')).width * 0.86 : 0);
+    const b = { x: q.x - w / 2 - 2, y: q.y - 7, w: w + 4, h: (p.extra.length ? 36 : 22) + 7 };
+    p.named = sel || free(b) || P.length <= 3; if (p.named) boxes.push(b);
+  });
+  S.forEach((s, i) => {
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ng3Proj(v3add(s.c, v3add(v3mul(s.u, a * s.hu), v3mul(s.v, b * s.hv)))));
+    s.scr = pts;
+    items.push({ z: pts.reduce((a, q) => a + q.z, 0) / 4, draw: () => {
+      const col = ng3Col(css, i), on = sOn[i];
+      g.beginPath(); pts.forEach((q, k) => k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath();
+      g.fillStyle = ng3Alpha(col, on ? (dark ? 0.17 : 0.13) : 0.035); g.fill();
+      g.strokeStyle = ng3Alpha(col, on ? 0.75 : 0.15); g.lineWidth = 1.5; g.stroke();
+    } });
+  });
+  for (const sg of segs){
+    if (!sg.share) continue;
+    const a = ng3Proj(sg.p), b = ng3Proj(sg.q), on = sOn[sg.a] && sOn[sg.b];
+    items.push({ z: (a.z + b.z) / 2 - 1, draw: () => {
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
+      g.strokeStyle = ng3Alpha(ink2, on ? 0.7 : 0.12); g.lineWidth = 1.6; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]);
+    } });
+  }
+  P.forEach((p, i) => {
+    const q = p.scr;
+    items.push({ z: q.z - 2, draw: () => {
+      const on = pOn[i], sel = p.id === NW.sel || (NG3.hover && NG3.hover.t === 'p' && NG3.hover.i === i);
+      const depth = Math.max(0.55, Math.min(1, 1 - q.z / (NG3.L.R * 2.2)));
+      g.globalAlpha = on ? depth : 0.14;
+      const r = Math.max(4, Math.min(9, 6.5 * q.f / (NG3.fit || 1))) + (sel ? 1.5 : 0);
+      g.beginPath(); g.arc(q.x, q.y, r + 2, 0, Math.PI * 2); g.fillStyle = surf; g.fill();
+      g.beginPath(); g.arc(q.x, q.y, r, 0, Math.PI * 2); g.fillStyle = ink; g.fill();
+      if (sel){ g.beginPath(); g.arc(q.x, q.y, r + 4.5, 0, Math.PI * 2); g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke(); }
+      if (!p.named){ g.globalAlpha = 1; return; }
+      g.textAlign = 'center'; g.textBaseline = 'top';
+      g.font = `650 12px ${font}`; g.lineWidth = 3.5; g.strokeStyle = ng3Alpha(surf, 0.85); g.lineJoin = 'round';
+      g.strokeText(p.name, q.x, q.y + r + 4); g.fillStyle = ink; g.fillText(p.name, q.x, q.y + r + 4);
+      if (p.extra.length){
+        const t = p.extra.join(' · '); g.font = `500 10.5px ${font}`;
+        g.strokeText(t, q.x, q.y + r + 19); g.fillStyle = ink3; g.fillText(t, q.x, q.y + r + 19);
+      }
+      g.globalAlpha = 1;
+    } });
+  });
+  items.sort((a, b) => b.z - a.z).forEach(it => it.draw());
+  // sheet names on top, at each sheet's highest corner, so they stay readable while it turns
+  g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 12px ${font}`;
+  const labs = [];
+  const clear = b => !boxes.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h) && !labs.some(o => b.x < o.x + o.w + 6 && o.x < b.x + b.w + 6 && b.y < o.y + o.h + 2 && o.y < b.y + b.h + 2);
+  S.forEach((s, i) => {
+    const tw = g.measureText(s.label).width, place = q => {
+      const x = Math.min(NG3.w - tw - 30, Math.max(8, q.x - 6)), y = Math.max(14, Math.min(NG3.h - 44, q.y - 12));
+      return { x, y: y - 10, w: tw + 22, h: 20 };
+    };
+    let b = null;
+    for (const q of [...s.scr].sort((a, c) => a.y - c.y)){ const t = place(q); if (clear(t)){ b = t; break; } }
+    if (!b){ b = place(s.scr.reduce((a, q) => q.y < a.y ? q : a)); while (!clear(b) && b.y < NG3.h - 60) b.y += 22; }
+    labs.push(b); s.lab = b;
+    const x = b.x, y = b.y + 10;
+    g.globalAlpha = sOn[i] ? 1 : 0.3;
+    g.fillStyle = ng3Alpha(surf, 0.88); g.beginPath(); g.roundRect(x - 4, y - 10, tw + 26, 20, 10); g.fill();
+    g.fillStyle = ng3Col(css, i); g.beginPath(); g.arc(x + 5, y, 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = ink; g.fillText(s.label, x + 14, y);
+    g.globalAlpha = 1;
+  });
+}
+function ng3Hit(x, y){
+  const { S, P } = NG3.L;
+  for (let i = S.length - 1; i >= 0; i--){ const b = S[i].lab; if (b && x >= b.x - 4 && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { t:'s', i }; }
+  let best = null, bd = 16;
+  P.forEach((p, i) => { if (!p.scr) return; const dd = Math.hypot(p.scr.x - x, p.scr.y - y); if (dd < bd || (best && dd === bd && p.scr.z < P[best.i].scr.z)){ bd = dd; best = { t:'p', i }; } });
+  return best;
+}
+function ng3SetHover(h){
+  const same = (a, b) => (!a && !b) || (a && b && a.t === b.t && a.i === b.i);
+  if (same(h, NG3.hover)) return;
+  NG3.hover = h; nw3d.style.cursor = h ? 'pointer' : '';
+  if (!h){ nwTip.classList.remove('on'); ng3Draw(); return; }
+  const { S, P } = NG3.L;
+  if (h.t === 'p'){
+    const p = P[h.i];
+    nwTip.innerHTML = `<b>${escHtml(p.name)}</b><em>${escHtml(p.sub || NW_KINDS[p.kind] || '')}</em>`
+      + (p.ss.length + p.extra.length ? `<em>${escHtml([...p.ss.map(s => S[s].label), ...p.extra].join(' · '))}</em>` : '');
+    nwTip.style.left = p.scr.x + 'px'; nwTip.style.top = (p.scr.y - 10) + 'px';
+  } else {
+    const s = S[h.i], n = s.m.length;
+    nwTip.innerHTML = `<b>${escHtml(s.label)}</b><em>Tag · ${n} people · click to show just them</em>`;
+    nwTip.style.left = (s.lab.x + s.lab.w / 2) + 'px'; nwTip.style.top = s.lab.y + 'px';
+  }
+  nwTip.classList.add('on'); ng3Draw();
+}
+/** A slow turn until the first touch, so the depth reads at a glance. */
+function ng3Loop(){
+  if (NG3.raf || !NG3.spin || ng3Reduced()) return;
+  const step = () => {
+    NG3.raf = 0;
+    if (!NG3.on || !NG3.spin || !ngLive()) return;
+    NG3.yaw += 0.0028; ng3Draw(); NG3.raf = requestAnimationFrame(step);
+  };
+  NG3.raf = requestAnimationFrame(step);
+}
+function ng3Centre(){
+  NG3.spin = false;
+  const from = { yaw:NG3.yaw, pitch:NG3.pitch, zoom:NG3.zoom }, tau = Math.PI * 2;
+  const to = { ...NG3_VIEW, yaw: NG3_VIEW.yaw + Math.round((NG3.yaw - NG3_VIEW.yaw) / tau) * tau };
+  if (ng3Reduced()){ Object.assign(NG3, to); return ng3Draw(); }
+  const t0 = performance.now(), ease = x => 1 - Math.pow(1 - x, 3), id = ++NG3.glide;
+  (function step(now){
+    if (id !== NG3.glide) return;
+    const x = ease(Math.min(1, (now - t0) / 480));
+    for (const k of ['yaw', 'pitch', 'zoom']) NG3[k] = from[k] + (to[k] - from[k]) * x;
+    ng3Draw(); if (x < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function ng3Apply(initial){
+  nwGraphEl.classList.toggle('d3', NG3.on);
+  const b = document.getElementById('nw3dBtn');
+  b.querySelector('span').textContent = NG3.on ? '2D' : '3D';
+  b.title = NG3.on ? 'Back to the flat graph' : 'See tags as sheets in 3D: people sit where their groups cross';
+  nwTip.classList.remove('on'); NG3.hover = null;
+  if (initial) return;
+  if (NG3.on) ng3Render();
+  else { ngSize(); if (!NG.user) ngFit(); ngDraw(); ngHeat(0.12); }
+}
+document.getElementById('nw3dBtn').addEventListener('click', () => {
+  NG3.on = !NG3.on; NG3.glide++;
+  try { localStorage.setItem('monthlyPlan.net3d', NG3.on ? '1' : '0'); } catch {}
+  ng3Apply();
+});
+// drag to turn, pinch or scroll to zoom; a tap on a person opens them, on a sheet's name shows just its people
+nw3d.addEventListener('pointerdown', e => {
+  nw3d.setPointerCapture(e.pointerId); NG3.spin = false; NG3.glide++;
+  NG3.ptrs.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if (NG3.ptrs.size === 2){ const [a, b] = [...NG3.ptrs.values()]; NG3.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: NG3.zoom }; NG3.drag = null; }
+  else NG3.drag = { x:e.clientX, y:e.clientY, yaw:NG3.yaw, pitch:NG3.pitch, moved:0 };
+  nw3d.classList.add('panning');
+});
+nw3d.addEventListener('pointermove', e => {
+  if (NG3.ptrs.has(e.pointerId)) NG3.ptrs.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if (NG3.pinch && NG3.ptrs.size === 2){
+    const [a, b] = [...NG3.ptrs.values()];
+    NG3.zoom = Math.min(4, Math.max(0.4, NG3.pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / NG3.pinch.d)); ng3Draw(); return;
+  }
+  const d = NG3.drag;
+  if (!d){ const r = nw3d.getBoundingClientRect(); ng3SetHover(ng3Hit(e.clientX - r.left, e.clientY - r.top)); return; }
+  d.moved = Math.max(d.moved, Math.hypot(e.clientX - d.x, e.clientY - d.y));
+  if (d.moved < 4) return;
+  if (NG3.hover) ng3SetHover(null);
+  NG3.yaw = d.yaw + (e.clientX - d.x) * 0.008;
+  NG3.pitch = Math.max(-1.45, Math.min(1.45, d.pitch + (e.clientY - d.y) * 0.008));
+  ng3Draw();
+});
+const ng3Up = e => {
+  NG3.ptrs.delete(e.pointerId);
+  if (NG3.ptrs.size < 2) NG3.pinch = null;
+  const d = NG3.drag; NG3.drag = null;
+  if (!NG3.ptrs.size) nw3d.classList.remove('panning');
+  if (!d || d.moved >= 4 || e.type === 'pointercancel') return;
+  const r = nw3d.getBoundingClientRect(), h = ng3Hit(e.clientX - r.left, e.clientY - r.top); if (!h) return;
+  ng3SetHover(null);
+  if (h.t === 'p'){ nwOpenTab(NG3.L.P[h.i].id); NW.mode = 'view'; NW.talk = null; renderNetwork(true); nwDetail.scrollTop = 0; }
+  else { const lab = NG3.L.S[h.i].label; NW.q = NW.q.toLowerCase() === lab.toLowerCase() ? '' : lab; NW.filter = 'all';
+         document.getElementById('nwSearch').value = NW.q; renderNwSide(); nwGraphDim(); }
+};
+nw3d.addEventListener('pointerup', ng3Up);
+nw3d.addEventListener('pointercancel', ng3Up);
+nw3d.addEventListener('pointerleave', () => { if (!NG3.drag) ng3SetHover(null); });
+nw3d.addEventListener('wheel', e => { e.preventDefault(); NG3.spin = false; NG3.zoom = Math.min(4, Math.max(0.4, NG3.zoom * Math.exp(-e.deltaY * 0.0015))); ng3Draw(); }, { passive: false });
+nw3d.addEventListener('dblclick', () => ng3Centre());
+new ResizeObserver(() => { if (!NG3.on || !nwCenter.classList.contains('show-graph')) return; ng3Size(); ng3Draw(); }).observe(nw3d);
+new MutationObserver(() => { if (NG3.on && NG3.L){ ng3Legend(); ng3Draw(); } }).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+ng3Apply(true);
 
 /** A text box as tall as its text (between its CSS min and max), so long notes are read and edited whole. */
 function nwGrow(t){

@@ -7149,17 +7149,34 @@ function ng3Draw(){
   const { pOn, sVis } = ng3Lit(), act = ng3Active(), anyVis = sVis.some(Boolean), items = [], boxes = [];
   ng3Room(g, css, font, pOn);
   const hit = (b, list) => list.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
-  // names: the lit and the nearest first; one that would cover another waits for a turn or a look
+  // names stay hidden — only dots — until you look: a tag or kind names its people, a person names themself,
+  // and a search or filter names whoever it leaves. Nearest first; one that would cover another waits.
+  const every = nwShown().length === nwAll().length;
+  g.font = `700 12px ${font}`;
+  const chipAt = (s, q) => { const tw = g.measureText(s.label).width;
+    return { x: Math.min(NG3.w - tw - 30, Math.max(8, q.x - (tw + 22) / 2)), y: Math.max(14, Math.min(NG3.h - 44, q.y)) - 10, w: tw + 22, h: 20, tw }; };
+  S.forEach(s => { s.mid = ng3Proj(s.c); });
+  // the tag being looked at keeps its chip where it was (the pointer is on it); its people's names go round it
+  const actChip = act && act.t === 's' ? chipAt(S[act.i], S[act.i].mid) : null;
+  if (actChip) boxes.push(actChip);
+  const wants = i => act ? (act.t === 's' ? P[i].ss.includes(act.i) : act.i === i) : (!every && pOn[i]) || P[i].id === NW.sel;
   g.font = `650 12px ${font}`;
   P.map((p, i) => { p.scr = ng3Proj(p.x); return i; }).sort((a, b) => (pOn[b] - pOn[a]) || P[a].scr.z - P[b].scr.z).forEach(i => {
     const p = P[i], q = p.scr, sel = act && act.t === 'p' && act.i === i;
     const w = Math.max(g.measureText(p.name).width, p.extra.length ? g.measureText(p.extra.join(' · ')).width * 0.86 : 0);
-    const b = { x: q.x - w / 2 - 2, y: q.y - 7, w: w + 4, h: (p.extra.length ? 36 : 22) + 7 };
-    p.named = sel || !hit(b, boxes) || P.length <= 3; if (p.named) boxes.push(b);
+    const hh = (p.extra.length ? 36 : 22) + 7, box = (dx, dy) => ({ x: q.x + dx - w / 2 - 2, y: q.y - 7 + dy, w: w + 4, h: hh, dx, dy });
+    p.named = false; p.lo = null;
+    if (!wants(i)) return;
+    // under the dot if there's room, else the nearest free spot around it (joined back to the dot by a thin line)
+    const side = w / 2 + 18;
+    for (const [dx, dy] of [[0, 0], [side, -8], [-side, -8], [0, -hh - 8], [side, 18], [-side, 18], [0, hh], [side, -34], [-side, -34],
+                            [0, -2 * hh], [side, 44], [-side, 44], [0, 2 * hh], [side * 2, 0], [-side * 2, 0]]){
+      const b = box(dx, dy);
+      if (sel || !hit(b, boxes)){ p.named = true; p.lo = { dx, dy }; boxes.push(b); break; }
+    }
   });
   S.forEach((s, i) => {
     s.scr = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ng3Proj(v3add(s.c, v3add(v3mul(s.u, a * s.hu), v3mul(s.v, b * s.hv)))));
-    s.mid = ng3Proj(s.c);
     if (!sVis[i]) return;
     const pts = s.scr;
     items.push({ z: pts.reduce((a, q) => a + q.z, 0) / 4, draw: () => {
@@ -7188,39 +7205,48 @@ function ng3Draw(){
       g.beginPath(); g.arc(q.x, q.y, r, 0, Math.PI * 2); g.fillStyle = ink; g.fill();
       if (sel){ g.beginPath(); g.arc(q.x, q.y, r + 4.5, 0, Math.PI * 2); g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke(); }
       if (!p.named){ g.globalAlpha = 1; return; }
+      const lx = q.x + p.lo.dx, ly = q.y + r + 4 + p.lo.dy;
+      if (p.lo.dx || p.lo.dy){
+        g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(lx + (p.lo.dx ? -Math.sign(p.lo.dx) * 4 : 0), ly + (p.lo.dy < 0 ? 12 : 0));
+        g.strokeStyle = ng3Alpha(ink3, 0.6); g.lineWidth = 1; g.stroke();
+      }
       g.textAlign = 'center'; g.textBaseline = 'top';
       g.font = `650 12px ${font}`; g.lineWidth = 3.5; g.strokeStyle = ng3Alpha(surf, 0.85); g.lineJoin = 'round';
-      g.strokeText(p.name, q.x, q.y + r + 4); g.fillStyle = ink; g.fillText(p.name, q.x, q.y + r + 4);
+      g.strokeText(p.name, lx, ly); g.fillStyle = ink; g.fillText(p.name, lx, ly);
       if (p.extra.length){
         const t = p.extra.join(' · '); g.font = `500 10.5px ${font}`;
-        g.strokeText(t, q.x, q.y + r + 19); g.fillStyle = ink3; g.fillText(t, q.x, q.y + r + 19);
+        g.strokeText(t, lx, ly + 15); g.fillStyle = ink3; g.fillText(t, lx, ly + 15);
       }
       g.globalAlpha = 1;
     } });
   });
-  items.sort((a, b) => b.z - a.z).forEach(it => it.draw());
   // the tags: a chip floating at the middle of its (hidden) sheet; point at or touch one to see the sheet.
   // It stays put while the sheet shows, so the pointer or finger is still on it.
-  g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 12px ${font}`;
-  const labs = [];
+  const labs = actChip ? [actChip] : [];
   S.forEach((s, i) => {
-    const tw = g.measureText(s.label).width, place = q => {
-      const x = Math.min(NG3.w - tw - 30, Math.max(8, q.x - (tw + 22) / 2)), y = Math.max(14, Math.min(NG3.h - 44, q.y));
-      return { x, y: y - 10, w: tw + 22, h: 20 };
-    };
-    const tries = [s.mid, ...[-26, 26, -52, 52].map(dy => ({ x: s.mid.x, y: s.mid.y + dy }))];
-    let b = null;
-    for (const q of tries){ const t = place(q); if (!hit(t, boxes) && !hit(t, labs)){ b = t; break; } }
-    if (!b){ b = place(tries[0]); while (hit(b, labs) && b.y < NG3.h - 60) b.y += 22; }
-    labs.push(b); s.lab = b;
-    const x = b.x, y = b.y + 10, dim = (act || anyVis) && !sVis[i];
+    let b = actChip && act.i === i ? actChip : null;
+    if (!b){
+      const tries = [s.mid, ...[-26, 26, -52, 52].map(dy => ({ x: s.mid.x, y: s.mid.y + dy }))];
+      for (const q of tries){ const t = chipAt(s, q); if (!hit(t, boxes) && !hit(t, labs)){ b = t; break; } }
+      if (!b){ b = chipAt(s, tries[0]); while (hit(b, labs) && b.y < NG3.h - 60) b.y += 22; }
+      labs.push(b);
+    }
+    s.lab = b;
+  });
+  const chip = i => {
+    const s = S[i], b = s.lab, x = b.x, y = b.y + 10, dim = (act || anyVis) && !sVis[i];
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 12px ${font}`;
     g.globalAlpha = dim ? 0.35 : 1;
-    g.fillStyle = ng3Alpha(surf, 0.9); g.beginPath(); g.roundRect(x - 4, y - 10, tw + 26, 20, 10); g.fill();
+    g.fillStyle = ng3Alpha(surf, 0.9); g.beginPath(); g.roundRect(x - 4, y - 10, b.tw + 26, 20, 10); g.fill();
     g.strokeStyle = ng3Alpha(ng3Col(css, i), sVis[i] ? 0.9 : 0.45); g.lineWidth = 1.2; if (s.kind) g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]);
     g.fillStyle = ng3Col(css, i); g.beginPath(); g.arc(x + 5, y, 4, 0, Math.PI * 2); g.fill();
     g.fillStyle = ink; g.fillText(s.label, x + 14, y);
     g.globalAlpha = 1;
-  });
+  };
+  const under = S.map((s, i) => (act || anyVis) && !sVis[i]);
+  S.forEach((s, i) => { if (under[i]) chip(i); });
+  items.sort((a, b) => b.z - a.z).forEach(it => it.draw());
+  S.forEach((s, i) => { if (!under[i]) chip(i); });
 }
 /** The room the network stands in: a floor grid that recedes in perspective, the X / Y / Z axes through the
    middle, and under each person a shadow on the floor with a faint line up to them — so depth and height read. */
@@ -7279,7 +7305,7 @@ function ng3Tip(h, touch){
   } else {
     const s = S[h.i];
     nwTip.innerHTML = `<b>${escHtml(s.label)}</b><em>${s.kind ? 'Kind' : 'Tag'} · ${s.m.length} people · ${touch ? 'tap again' : 'click'} to show just them</em>`;
-    nwTip.style.left = (s.lab.x + s.lab.w / 2) + 'px'; nwTip.style.top = s.lab.y + 'px';
+    nwTip.style.left = Math.min(NG3.w - 140, Math.max(140, s.lab.x + s.lab.w / 2)) + 'px'; nwTip.style.top = (PHONE ? 140 : 70) + 'px';
   }
   nwTip.classList.add('on');
 }

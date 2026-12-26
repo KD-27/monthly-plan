@@ -1069,7 +1069,7 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 #view-calendar.is-active{ position:relative; }
 .dock{ position:absolute; top:calc(100% + 14px); left:0; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:30px; }   /* equal widgets */
 .dock[hidden]{ display:none; }
-.flipclock{ position:relative; display:flex; align-items:center; gap:9px; padding:9px 11px;
+.flipclock{ position:relative; display:flex; justify-content:center; align-items:center; gap:9px; padding:9px 11px;
   border-radius:20px; background:linear-gradient(180deg, #F7F1E6 0%, #EEE5D6 100%); border:1px solid var(--line);
   box-shadow:var(--shadow-md), inset 0 1px 0 rgba(255,255,255,.7); }
 /* little side pins, like the hinges on a real flip clock */
@@ -1089,15 +1089,15 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .fc-sep{ width:5px; height:40px; border-radius:3px; background:linear-gradient(180deg, #D9CCB6 0%, #C4B394 100%); }
 
 /* ============================================================
-   FOCUS — plant a tree and stay with it (Forest-style), never logged
+   DOCK TILES — German and Health, beside the clock
    ============================================================ */
 /* the clock's size as its own minimum, so it stays the same with the clock hidden */
-.focus-tile{ display:flex; align-items:center; justify-content:center; gap:13px; padding:0 18px 0 12px; border-radius:20px; text-align:left;
+.dock-tile{ display:flex; align-items:center; justify-content:center; gap:13px; padding:0 18px 0 12px; border-radius:20px; text-align:left;
   min-width:187px; min-height:98px;
   background:linear-gradient(180deg, #F7F1E6 0%, #EEE5D6 100%); border:1px solid var(--line);
   box-shadow:var(--shadow-md), inset 0 1px 0 rgba(255,255,255,.7); transition:transform .22s var(--spring), box-shadow .25s; }
-.focus-tile:hover{ transform:translateY(-2px); box-shadow:var(--shadow-lg); }
-.focus-tile:active{ transform:scale(.97); }
+.dock-tile:hover{ transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+.dock-tile:active{ transform:scale(.97); }
 .ft-ico{ width:64px; height:64px; flex:none; border-radius:50%; display:grid; place-items:center;
   background:radial-gradient(circle at 50% 40%, #62AE91 0%, #47917A 100%); box-shadow:inset 0 -2px 6px rgba(0,0,0,.15); }
 .ft-txt b{ display:block; font-size:16px; font-weight:650; letter-spacing:-.01em; }
@@ -1116,43 +1116,24 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .duo-big{ display:flex; gap:26px; }
 .duo-big b{ display:block; font-size:26px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
 .duo-big span{ font-size:12px; color:var(--ink-3); }
-
-.focus{ position:fixed; inset:0; z-index:90; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:clamp(14px,2.6vh,24px);
-  background:radial-gradient(120% 90% at 50% 38%, #62AE91 0%, #4A957C 55%, #3C816B 100%); color:#fff;
-  opacity:0; pointer-events:none; transition:opacity .45s var(--ease); }
-.focus.on{ opacity:1; pointer-events:auto; }
-.focus-msg{ font-style:italic; font-size:clamp(15px,2.2vh,19px); opacity:.92; min-height:1.4em; text-align:center; }
-.focus-dial{ width:min(48vh,360px); height:auto; aspect-ratio:1; touch-action:none; }
-.focus[data-state="setup"] .focus-dial{ cursor:grab; }
-.focus-time{ font-size:clamp(52px,10vh,84px); font-weight:250; line-height:1; letter-spacing:.03em; font-variant-numeric:tabular-nums; }
-.focus-btn{ min-width:150px; padding:12px 34px; border-radius:12px; background:#7DCBA8; color:#fff; font-size:16px; font-weight:650;
-  box-shadow:0 4px 14px rgba(0,0,0,.14); transition:transform .22s var(--spring), background .25s; }
-.focus-btn:hover{ background:#8AD4B3; }
-.focus-btn:active{ transform:scale(.96); }
-.focus[data-state="run"] .focus-btn{ background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.4); box-shadow:none; }
-.focus .focus-btn.arm{ background:#C9705C; border-color:#C9705C; }
-.focus-hint{ font-size:12.5px; opacity:.72; min-height:1.3em; }
-.focus-x{ position:absolute; top:22px; right:26px; width:38px; height:38px; border-radius:50%; display:grid; place-items:center;
-  color:#fff; background:rgba(255,255,255,.14); transition:background .2s, opacity .3s; }
-.focus-x:hover{ background:rgba(255,255,255,.26); }
-.focus[data-state="run"] .focus-x{ opacity:0; pointer-events:none; }
-.focus .grow{ transform-box:fill-box; transform-origin:50% 100%; transition:transform 1s cubic-bezier(.3,.7,.35,1.05), opacity .8s; }
-.focus #fzTree{ transition:filter 1.6s var(--ease), transform 1.6s var(--ease); transform-box:view-box; transform-origin:100px 117px; }
-.focus.withered #fzTree{ filter:grayscale(.75) sepia(.65) brightness(.8); transform:rotate(-3deg) scaleY(.95); }
-/* the generated tree: branches draw themselves out (pathLength 1), leaves and
-   blossoms pop in with a little overshoot, and the whole tree sways in the wind */
-#fzSway{ transform-box:view-box; transform-origin:100px 117px; }
-.focus[data-state="run"] #fzSway, .focus[data-state="done"] #fzSway{ animation:fzSway 5.5s ease-in-out infinite; }
-@keyframes fzSway{ 0%,100%{ transform:rotate(-1.1deg); } 50%{ transform:rotate(1.1deg); } }
-.focus .br{ fill:none; stroke-linecap:round; stroke-dasharray:1; transition:stroke-dashoffset 1s linear, stroke-width 1.2s ease; }
-.focus .lf, .focus .fl{ transform-box:fill-box; transform-origin:50% 50%; transform:scale(0);
-  transition:transform .75s cubic-bezier(.34,1.56,.64,1), opacity 1.6s ease-in; }
-.focus .lf.on, .focus .fl.on{ transform:scale(1); }
-/* giving up: the leaves and blossoms fall, each on its own path and delay */
-.focus.withered .lf.on, .focus.withered .fl.on{ transform:translate(var(--fx), 70px) rotate(var(--fr)) scale(.7); opacity:0;
-  transition:transform 1.8s cubic-bezier(.45,0,.7,.5) var(--fd), opacity 1.8s ease-in var(--fd); }
-#fzRing{ transition:stroke-dashoffset .9s linear; }
-.focus[data-state="setup"] #fzRing{ transition:none; }
+/* Health — sleep and daily numbers from the Fitbit */
+.hl-ico{ background:radial-gradient(circle at 50% 40%, #FBE6E2 0%, #F3C9C2 100%); }
+.hl-tile .ft-txt span{ display:block; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.hl-stages{ display:flex; gap:2px; height:14px; margin:14px 0 10px; }
+.hl-stages i{ border-radius:4px; min-width:3px; }
+.hl-legend{ display:grid; grid-template-columns:1fr 1fr; gap:6px 18px; font-size:12.5px; color:var(--ink-2); }
+.hl-legend div{ display:flex; align-items:center; gap:7px; } .hl-legend i{ width:10px; height:10px; border-radius:3px; flex:none; }
+.hl-legend b{ margin-left:auto; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
+.hl-nums{ display:grid; grid-template-columns:repeat(3, 1fr); gap:14px 10px; }
+.hl-nums b{ display:block; font-size:20px; font-weight:700; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
+.hl-nums b small{ font-size:12px; font-weight:600; color:var(--ink-3); } .hl-nums span{ font-size:12px; color:var(--ink-3); }
+.hl-head{ display:flex; justify-content:space-between; gap:10px; margin-top:16px; font-size:13px; font-weight:600; }
+.hl-head:first-of-type{ margin-top:0; } .hl-head span{ font-weight:500; font-size:12px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+.hl-plot{ position:relative; height:64px; margin-top:8px; display:grid; grid-template-columns:repeat(14, 1fr); border-bottom:1px solid var(--line-2); }
+.hl-plot .band{ position:absolute; left:0; right:0; background:var(--good-line); opacity:.45; pointer-events:none; }
+.hl-col{ position:relative; cursor:default; } .hl-col:hover{ background:var(--hover); }
+.hl-col i{ position:absolute; left:50%; transform:translateX(-50%); background:#3A72B5; }
+.hl-col i.bar{ bottom:0; width:min(16px, 70%); border-radius:4px 4px 0 0; } .hl-col i.dot{ width:9px; height:9px; margin-bottom:-4px; border-radius:50%; }
 
 /* ============================================================
    MIND MAPS — lower half of the right rail, and the map window
@@ -1578,8 +1559,8 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root.hide-dl.hide-mm .rail-sec.nw-sec{ border-top:0; }
 :root.hide-dl.hide-mm .dl-rail .nw-sec{ flex:1 1 0; }
 :root.hide-dl.hide-mm.hide-nw .dl-rail{ display:none !important; }
-:root.hide-clock #flipClock, :root.hide-focus #focusTile, :root.hide-german #duoTile{ display:none; }
-:root.hide-clock.hide-focus.hide-german .dock{ display:none !important; }
+:root.hide-clock #flipClock, :root.hide-german #duoTile, :root.hide-health #hlTile{ display:none; }
+:root.hide-clock.hide-german.hide-health .dock{ display:none !important; }
 
 /* ============================================================
    BIG CLOCK — click the flip clock: it grows to fill the screen
@@ -1742,8 +1723,8 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root[data-theme="dark"] .set-fab{ background:var(--surface); }
 :root[data-theme="dark"] .set-fab:hover{ background:var(--hover); }
 
-/* flip clock and focus tile: dark housing, dark cards */
-:root[data-theme="dark"] .flipclock, :root[data-theme="dark"] .focus-tile{ background:linear-gradient(180deg, #2F2922 0%, #29231D 100%);
+/* flip clock and dock tiles: dark housing, dark cards */
+:root[data-theme="dark"] .flipclock, :root[data-theme="dark"] .dock-tile{ background:linear-gradient(180deg, #2F2922 0%, #29231D 100%);
   box-shadow:var(--shadow-md), inset 0 1px 0 rgba(255,255,255,.04); }
 :root[data-theme="dark"] .flipclock::before, :root[data-theme="dark"] .flipclock::after{ background:#4A4136; }
 :root[data-theme="dark"] .fc-top, :root[data-theme="dark"] .fc-flap-top{ background:linear-gradient(180deg, #3B342C 0%, #362F28 100%); }
@@ -1751,7 +1732,6 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root[data-theme="dark"] .fc-card{ box-shadow:0 2px 4px rgba(0,0,0,.35); }
 :root[data-theme="dark"] .fc-card::after{ background:rgba(0,0,0,.4); }
 :root[data-theme="dark"] .fc-sep{ background:linear-gradient(180deg, #5A4F42 0%, #4A4136 100%); }
-:root[data-theme="dark"] .focus{ background:radial-gradient(120% 90% at 50% 38%, #4E917A 0%, #3B7C67 55%, #2E6957 100%); }
 
 /* mind map window */
 :root[data-theme="dark"] .mm-stage{ background:radial-gradient(circle, rgba(255,255,255,.07) 1px, transparent 1.3px) 0 0 / 22px 22px, var(--surface); }
@@ -1951,13 +1931,7 @@ textarea.nw-in[name=text]{ min-height:150px; }
         <div class="fc-sep"></div>
         <div class="fc-card" id="fcM"><div class="fc-half fc-top"><span></span></div><div class="fc-half fc-bot"><span></span></div></div>
       </div>
-      <button class="focus-tile" id="focusTile" type="button" title="Focus — plant a tree and stay with it">
-        <span class="ft-ico"><svg width="34" height="40" viewBox="0 0 34 40" aria-hidden="true">
-          <rect x="15" y="28" width="4" height="9" rx="1" fill="#7B5536"/>
-          <path d="M17 4 L5 30 H17 Z" fill="#3F8A4E"/><path d="M17 4 L29 30 H17 Z" fill="#5FB26B"/></svg></span>
-        <span class="ft-txt"><b>Focus</b><span id="focusTileSub">25 min</span></span>
-      </button>
-      <button class="focus-tile duo-tile" id="duoTile" type="button" title="German on Duolingo — streak and today's practice">
+      <button class="dock-tile duo-tile" id="duoTile" type="button" title="German on Duolingo — streak and today's practice">
         <span class="ft-ico duo-ico"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
           <path d="M9 13 L7 5 L14 10 Z M31 13 L33 5 L26 10 Z" fill="#46A302"/>
           <ellipse cx="20" cy="22" rx="13" ry="14" fill="#58CC02"/>
@@ -1968,6 +1942,12 @@ textarea.nw-in[name=text]{ min-height:150px; }
           <path d="M17.6 21.5 h4.8 l-2.4 3.4 Z" fill="#FFA500"/>
           <path d="M14 35.5 h4 M22 35.5 h4" stroke="#FFA500" stroke-width="2.4" stroke-linecap="round"/></svg></span>
         <span class="ft-txt"><b>German</b><span id="duoTileSub">—</span></span>
+      </button>
+      <button class="dock-tile hl-tile" id="hlTile" type="button" title="Health — last night's sleep, heart and steps from the Fitbit">
+        <span class="ft-ico hl-ico"><svg width="36" height="34" viewBox="0 0 36 34" aria-hidden="true">
+          <path d="M18 31 C6 22 3 16 3 11 A7.6 7.6 0 0 1 18 8 A7.6 7.6 0 0 1 33 11 C33 16 30 22 18 31 Z" fill="#D9594C"/>
+          <path d="M4 17 h8 l2.6-6 4 11 2.8-5 h10" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="ft-txt"><b>Health</b><span id="hlSub1">—</span><span id="hlSub2"></span></span>
       </button>
     </div>
   </section>
@@ -2229,36 +2209,6 @@ textarea.nw-in[name=text]{ min-height:150px; }
     <button class="ghost" id="btnReset">Clear day</button>
   </div>
 </aside>
-
-<div class="focus" id="focus" data-state="setup" role="dialog" aria-modal="true" aria-label="Focus timer">
-  <button class="focus-x" id="fzClose" type="button" aria-label="Close">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-  </button>
-  <div class="focus-msg" id="fzMsg">Start planting today!</div>
-  <svg class="focus-dial" id="fzDial" viewBox="-14 -14 228 228" aria-hidden="true">
-    <defs><clipPath id="fzDisc"><circle cx="100" cy="100" r="80"/></clipPath></defs>
-    <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="7"/>
-    <circle id="fzRing" cx="100" cy="100" r="92" fill="none" stroke="#BDE6A9" stroke-width="7" stroke-linecap="round"
-            transform="rotate(-90 100 100)" stroke-dasharray="578.05" stroke-dashoffset="578.05"/>
-    <circle cx="100" cy="100" r="80" fill="#F3EBC6"/>
-    <g clip-path="url(#fzDisc)">
-      <path d="M8 124 Q100 104 192 124 L192 200 L8 200 Z" fill="#7A4E2D"/>
-      <path d="M8 124 Q100 104 192 124 L192 131 Q100 112 8 131 Z" fill="#94653D"/>
-    </g>
-    <g id="fzTree">
-      <g id="fzSprout" class="grow">
-        <path d="M100 119 V103" stroke="#4E9A55" stroke-width="2.4" stroke-linecap="round"/>
-        <ellipse cx="94.5" cy="103" rx="6" ry="3.2" fill="#5FB26B" transform="rotate(-28 94.5 103)"/>
-        <ellipse cx="105.5" cy="101" rx="6" ry="3.2" fill="#3F8A4E" transform="rotate(26 105.5 101)"/>
-      </g>
-      <g id="fzSway"></g>
-    </g>
-    <circle id="fzKnob" r="9" cx="100" cy="8" fill="#BDE6A9" stroke="#fff" stroke-width="2.5"/>
-  </svg>
-  <div class="focus-time" id="fzTime">25:00</div>
-  <button class="focus-btn" id="fzBtn" type="button">Plant</button>
-  <div class="focus-hint" id="fzHint">Drag the ring to set the time</div>
-</div>
 
 <div class="bigclock" id="bigClock" role="dialog" aria-modal="true" aria-label="Clock">
   <div class="flipclock big" id="bigHousing">
@@ -3003,9 +2953,10 @@ function cloudRedraw(keys){
   if (ks.includes('_prefs')) applyPrefs();
   renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNetwork(); renderNotes(); renderSmsBadge();
   if (ks.includes(SMS_KEY) && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
+  if (ks.includes(HL_KEY)) applyPrefs();                  // new numbers from the Fitbit
   if (ks.includes(DUO_KEY)) applyPrefs();                 // a new Duolingo snapshot: the tile, and the panel if open
   if (currentView === 'analytics') renderAnalytics();
-  if (openDate && ks.includes(key(openDate))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
+  if (openDate && (ks.includes(key(openDate)) || (ks.includes(HL_KEY) && key(openDate) === key(today())))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
   announceRankChange();
 }
 
@@ -3109,6 +3060,15 @@ function seedDemo(){
     for (let i = 13; i >= 0; i--){ const k = key(addDays(today(), -i)), g = (i === 4 || i === 9) ? 0 : [20, 30, 45, 15][i % 4]; xp += g;
       days[k] = { xp, gained:g, done:g > 0, ticked:g > 0 }; }
     DB['_duolingo'] = { user:'demo', streak:4, total_xp:xp, german_xp:xp, synced:`${key(today())}T09:40`, days }; }
+  // two weeks from a made-up Fitbit, as the bridge would keep them
+  { const days = {};
+    for (let i = 13; i >= 0; i--){ const k = key(addDays(today(), -i)), w = [0, 34, -52, 18, 61, -20, -95, 40][i % 8], asleep = 407 + w;
+      days[k] = { asleep, bed:asleep + 52, from:'23:' + String(10 + i).padStart(2,'0'), to:'06:49', deep:Math.round(asleep*.2), rem:Math.round(asleep*.22), light:asleep - Math.round(asleep*.2) - Math.round(asleep*.22), awake:52,
+        rhr:58 + (i % 4), hrv:42.4 + (i % 5), spo2:96.4, breath:14.2, steps: i ? 5200 + (i*1731) % 6100 : 3480 }; }
+    delete days[key(addDays(today(), -8))];
+    const t = days[key(today())]; t.auto = Math.round(t.asleep/6)/10;
+    if (DB[key(today())]) DB[key(today())].sleep = t.auto;
+    DB['_health'] = { connected:true, since:key(addDays(today(), -13)), synced:`${key(today())}T09:42`, days }; }
   // three made-up people in the network
   DB['_network'] = [
     { id:'demoP1', name:'Sample Friend', role:'Product designer at a studio', kind:'friend', tags:['University', 'Design'], added:key(addDays(today(), -40)),
@@ -3690,6 +3650,7 @@ const infoScrim = document.getElementById('infoScrim');
 
 function openInfo(which, focusTrack){
   if (which === 'german') return openDuo();
+  if (which === 'health') return openHealth();
   const rank = which === 'rank';
   const st = rank ? rankState() : null;
   document.getElementById('infoKicker').textContent = rank ? 'Standing' : 'Titles';
@@ -4941,7 +4902,7 @@ function fcSchedule(){
 }
 document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) fcTick(false); });
 
-/** The clock and the focus tile sit vertically centred in the space below the
+/** The clock and the tiles beside it sit vertically centred in the space below the
     calendar, and only show when they fit there without making the page scroll. */
 function fitClock(){
   if (currentView !== 'calendar') return;
@@ -5007,212 +4968,73 @@ function openDuo(){
 document.getElementById('duoTile').addEventListener('click', openDuo);
 
 /* ============================================================
-   FOCUS — plant a tree, keep it growing; nothing is recorded
+   HEALTH — sleep and daily numbers from the Fitbit, read by the bridge
+   The bridge reads the Google Health API every 5 minutes and keeps _health:
+   { connected, since, synced, error?, days:{ 'YYYY-MM-DD': { asleep, bed, from, to, deep, light,
+   rem, awake (minutes), rhr, hrv, spo2, breath, steps, auto } } } — a night belongs to the day it
+   ends on. It fills in today's e.sleep (`auto` is the number it put there) unless one was typed;
+   the score comes from e.sleep as always. Nothing here writes, and nothing else here is scored.
    ============================================================ */
-/* Set a time on the ring, press Plant, and the tree grows from a sprout as the
-   minutes pass. Giving up (two taps) withers it. It lives only on screen: no log,
-   no score — closing the window simply ends it. Time is measured against an end
-   timestamp, so a throttled background tab can't drift it. */
-const fz = document.getElementById('focus');
-const fzRing = document.getElementById('fzRing'), fzKnob = document.getElementById('fzKnob');
-const fzBtn = document.getElementById('fzBtn'), fzDial = document.getElementById('fzDial');
-const FZ_C = 2 * Math.PI * 92, FZ_MAX = 120, FZ_MIN = 10;
-const FZ = { min: 25, state: 'setup', end: 0, total: 0, timer: null, armT: null, title: document.title };
-
-const fzFmt = ms => { const t = Math.ceil(ms / 1000); return `${String(Math.floor(t / 60)).padStart(2,'0')}:${String(t % 60).padStart(2,'0')}`; };
-function fzRingAt(f){                                   // f = 0..1 round the ring, from the top, clockwise
-  fzRing.style.strokeDashoffset = FZ_C * (1 - f);
-  const a = f * 2 * Math.PI;
-  fzKnob.setAttribute('cx', 100 + 92 * Math.sin(a));
-  fzKnob.setAttribute('cy', 100 - 92 * Math.cos(a));
+const HL_KEY = '_health';
+const HL_STAGES = [['deep','Deep','#3A72B5'], ['light','Light','#23A073'], ['rem','REM','#D26A3A'], ['awake','Awake','var(--line-2)']];   // FIN_COLORS' validated set + a neutral
+const healthOn = () => !!DB[HL_KEY];
+const healthDay = k => ((DB[HL_KEY] || {}).days || {})[k] || null;
+const hm = m => m < 60 ? `${Math.round(m)}m` : `${Math.floor(m/60)}h ${String(Math.round(m)%60).padStart(2,"0")}m`;
+function renderHealth(){
+  const a = document.getElementById('hlSub1'), b = document.getElementById('hlSub2'); if (!a || !healthOn()) return;
+  const d = healthDay(key(today())) || {}, off = !DB[HL_KEY].connected;
+  a.textContent = off ? 'Disconnected' : d.asleep ? `😴 ${hm(d.asleep)}` : 'No sleep yet';
+  b.textContent = off ? '' : [d.rhr ? `♥ ${d.rhr}` : '', d.steps != null ? `${d.steps < 10000 ? d.steps.toLocaleString() : (d.steps/1000).toFixed(1) + 'k'} steps` : ''].filter(Boolean).join(' · ');
+  if (infoPanel.classList.contains('on') && document.getElementById('hlPane')) openHealth();
 }
-/* ---- the tree -----------------------------------------------------------------
-   Built fresh from a seed each time the timer opens, so no two trees branch the
-   same. A trunk splits into curved branches, branch tips carry leaf clusters, and
-   blossoms open near the end. Every piece has a birth moment on a 0..1 timeline,
-   so something new appears every few seconds instead of in a few big jumps. */
-const FZ_LEAF = ['#3F8A4E', '#4C9B57', '#5FB26B', '#76C276', '#58A866'];
-let fzParts = null;
-function fzRand(seed){
-  return ()=>{ seed |= 0; seed = seed + 0x6D2B79F5 | 0;
-    let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+/** Fourteen days of one number: bars from zero, or dots on their own scale. Pointing at (or tapping) a day reads it out. */
+function hlTrend(title, days, get, fmt, { dots = false, top = 0, band = null } = {}){
+  const vs = days.map(k => { const d = healthDay(k); const v = d && get(d); return v == null || isNaN(v) ? null : v; });
+  const have = vs.filter(v => v !== null); if (!have.length) return '';
+  const lo = dots ? Math.min(...have) - 2 : 0, hi = dots ? Math.max(...have) + 2 : Math.max(top, ...have);
+  const pct = v => ((v - lo) / (hi - lo) * 100).toFixed(1);
+  const avg = have.reduce((s, v) => s + v, 0) / have.length;
+  return `<div class="hl-head">${title}<span data-rest="average ${fmt(avg)}">average ${fmt(avg)}</span></div>
+    <div class="hl-plot">${band ? `<span class="band" style="bottom:${pct(band[0])}%;height:${(pct(band[1]) - pct(band[0])).toFixed(1)}%"></span>` : ''}${vs.map((v, i) => {
+      const [, m, dd] = days[i].split('-').map(Number), tip = `${dd} ${MONTHS[m-1].slice(0,3)}: ${v === null ? 'no data' : fmt(v)}`;
+      return `<div class="hl-col" data-tip="${tip}" title="${tip}" role="img" aria-label="${title}, ${tip}">${v === null ? '' : dots ? `<i class="dot" style="bottom:${pct(v)}%"></i>` : `<i class="bar" style="height:${pct(v)}%"></i>`}</div>`; }).join('')}</div>`;
 }
-function fzBuild(seed){
-  const rnd = fzRand(seed), br = [], lf = [], fl = [];
-  (function grow(x, y, ang, len, w, depth, birth){
-    const ex = x + Math.sin(ang) * len, ey = y - Math.cos(ang) * len;
-    const bend = (rnd() - 0.5) * len * 0.3;                        // a gentle curve, never a ruler line
-    const cx = (x + ex) / 2 + Math.cos(ang) * bend, cy = (y + ey) / 2 + Math.sin(ang) * bend;
-    const dur = 0.05 + 0.012 * depth;
-    br.push({ d:`M${x.toFixed(1)} ${y.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
-              w, depth, b:birth, dur });
-    const end = birth + dur;
-    if (depth === 0){                                              // a tip: a cluster of leaves
-      const n = 4 + Math.floor(rnd() * 3);
-      for (let i = 0; i < n; i++) lf.push({ x: ex + (rnd() - 0.5) * 15, y: ey + (rnd() - 0.6) * 13, r: 4.6 + rnd() * 4.4,
-                                            c: FZ_LEAF[Math.floor(rnd() * FZ_LEAF.length)], b: end + i * 0.006 });
-      return;
-    }
-    if (depth <= 3){                                               // leaves along the inner branches green it up early
-      const n = rnd() < 0.5 ? 2 : 1;
-      for (let i = 0; i < n; i++) lf.push({ x: cx + (rnd() - 0.5) * 9, y: cy + (rnd() - 0.5) * 8, r: 3.4 + rnd() * 2.8,
-                c: FZ_LEAF[Math.floor(rnd() * FZ_LEAF.length)], b: end + i * 0.01 });
-    }
-    const kids = depth >= 3 && rnd() < 0.35 ? 3 : 2;
-    const spread = 0.5 + rnd() * 0.28;
-    for (let k = 0; k < kids; k++){
-      const a = ang + (k - (kids - 1) / 2) * spread * (kids === 3 ? 0.9 : 1.25) + (rnd() - 0.5) * 0.22;
-      grow(ex, ey, a, len * (0.7 + rnd() * 0.1), w * 0.64, depth - 1, end - dur * 0.25 + k * 0.01);
-    }
-  })(100, 117, (rnd() - 0.5) * 0.1, 28, 7, 4, 0);
-  // stretch the whole story over 7%..88% of the session; blossoms fill the last stretch
-  const last = Math.max(...br.map(b => b.b + b.dur), ...lf.map(l => l.b)) || 1;
-  const T0 = 0.07, T1 = 0.88, k = (T1 - T0) / last;
-  br.forEach(b => { b.b = T0 + b.b * k; b.dur *= k; });
-  lf.forEach(l => { l.b = T0 + l.b * k; });
-  const tips = lf.filter((_, i) => i % 3 === 0).sort(() => rnd() - 0.5).slice(0, 9);
-  tips.forEach((l, i) => fl.push({ x: l.x + (rnd() - 0.5) * 6, y: l.y + (rnd() - 0.5) * 6, b: 0.89 + i * 0.011 }));
-
-  const fall = () => `--fx:${((rnd() - 0.5) * 50).toFixed(0)}px;--fr:${((rnd() - 0.5) * 220).toFixed(0)}deg;--fd:${(rnd() * 0.9).toFixed(2)}s`;
-  const brown = d => ['#8A6644', '#80603F', '#7B5A3A', '#74543A', '#6E4E33'][d];
-  document.getElementById('fzSway').innerHTML = '<g id="fzFit">' +
-      br.map(b => `<path class="br" d="${b.d}" pathLength="1" stroke="${brown(b.depth)}" stroke-width="${b.w.toFixed(2)}" stroke-dashoffset="1"/>`).join('')
-    + lf.map(l => `<circle class="lf" cx="${l.x.toFixed(1)}" cy="${l.y.toFixed(1)}" r="${l.r.toFixed(1)}" fill="${l.c}" style="${fall()}"/>`).join('')
-    + fl.map(f => `<g class="fl" style="${fall()}">${[0, 72, 144, 216, 288].map(a =>
-        `<circle cx="${(f.x + 2.6 * Math.sin(a * Math.PI / 180)).toFixed(1)}" cy="${(f.y - 2.6 * Math.cos(a * Math.PI / 180)).toFixed(1)}" r="2" fill="#F7C6CF"/>`).join('')}
-        <circle cx="${f.x.toFixed(1)}" cy="${f.y.toFixed(1)}" r="1.4" fill="#F2CF6B"/></g>`).join('') + '</g>';
-  const sway = document.getElementById('fzSway');
-  // every tree branches differently: scale this one to sit comfortably inside the disc
-  const fit = document.getElementById('fzFit'), bb = fit.getBBox();
-  const sc = Math.min(1, (117 - 34) / (117 - bb.y), 54 / Math.max(100 - bb.x, bb.x + bb.width - 100, 1));
-  fit.setAttribute('transform', `translate(100 117) scale(${sc.toFixed(3)}) translate(-100 -117)`);
-  fzParts = { br: br.map((b, i) => ({ ...b, el: sway.querySelectorAll('.br')[i] })),
-              lf: lf.map((l, i) => ({ ...l, el: sway.querySelectorAll('.lf')[i] })),
-              fl: fl.map((f, i) => ({ ...f, el: sway.querySelectorAll('.fl')[i] })) };
+function openHealth(){
+  const h = DB[HL_KEY] || {}, k0 = key(today()), t = healthDay(k0) || {}, e = DB[k0];
+  document.getElementById('infoKicker').textContent = 'Fitbit';
+  document.getElementById('infoTitle').textContent  = 'Health';
+  document.getElementById('infoMeta').textContent   = h.synced
+    ? `Synced ${h.synced.slice(11)}${h.synced.slice(0,10) === k0 ? '' : ' on ' + h.synced.slice(0,10)} · checked every 5 minutes`
+    : 'Waiting for the first numbers from Google Health';
+  const days = []; for (let i = 13; i >= 0; i--) days.push(key(addDays(today(), -i)));
+  const stages = HL_STAGES.filter(([id]) => t[id] > 0), all = stages.reduce((s, [id]) => s + t[id], 0);
+  const numb = (v, unit, name) => `<div><b>${v == null ? '—' : v.toLocaleString()}${v == null ? '' : ` <small>${unit}</small>`}</b><span>${name}</span></div>`;
+  const typed = t.asleep && e && e.sleep != null && e.sleep !== t.auto;
+  document.getElementById('infoBody').innerHTML = `<div id="hlPane">
+    ${h.connected ? '' : `<div class="ibox"><p class="warn" style="margin:0">${escHtml(h.error || 'Google Health isn’t connected yet.')}</p></div>`}
+    <div class="ibox"><h4>Last night</h4>
+      ${t.asleep ? `<div class="duo-big"><div><b>${hm(t.asleep)}</b><span>asleep · ${t.from}–${t.to}</span></div></div>
+        ${stages.length > 1 ? `<div class="hl-stages">${stages.map(([id, n, c]) => `<i style="flex:${t[id]/all};background:${c}" title="${n} ${hm(t[id])}"></i>`).join('')}</div>
+        <div class="hl-legend">${stages.map(([id, n, c]) => `<div><i style="background:${c}"></i>${n}<b>${hm(t[id])}</b></div>`).join('')}</div>` : ''}
+        <div class="isub">${typed ? `You typed ${e.sleep} h for today, so that’s what counts.` : 'Filled into today’s Sleep row by itself. Type a number there and yours counts instead.'}</div>`
+      : `<div class="isub" style="margin:0">No sleep for today yet. It comes in once the Google Health app on your phone has synced with the band.</div>`}</div>
+    <div class="ibox"><h4>Today</h4><div class="hl-nums">
+      ${numb(t.steps, '', 'steps')}${numb(t.rhr, 'bpm', 'resting heart')}${numb(t.hrv, 'ms', 'heart variability')}
+      ${numb(t.spo2, '%', 'blood oxygen')}${numb(t.breath, '/min', 'breathing')}</div></div>
+    <div class="ibox"><h4>Last 14 days</h4>
+      ${hlTrend('Sleep', days, d => d.asleep, hm, { top:540, band:[SLEEP_LO*60, SLEEP_HI*60] })}
+      ${hlTrend('Resting heart rate', days, d => d.rhr, v => `${Math.round(v)} bpm`, { dots:true })}
+      ${hlTrend('Steps', days, d => d.steps, v => Math.round(v).toLocaleString())}
+      <div class="duo-axis"><span>${(d0 => d0.getDate() + ' ' + MONTHS[d0.getMonth()].slice(0,3))(addDays(today(), -13))}</span><span>Today</span></div>
+      <div class="isub">The green band is your ${SLEEP_LO}–${SLEEP_HI} h sleep window. Only sleep counts toward the score.</div></div>
+  </div>`;
+  const read = ev => { const plot = ev.target.closest('.hl-plot'); if (!plot) return; const out = plot.previousElementSibling.querySelector('span'), c = ev.target.closest('.hl-col');
+    out.textContent = ev.type !== 'mouseout' && c ? c.dataset.tip : out.dataset.rest; };
+  const pane = document.getElementById('hlPane'); ['mouseover', 'mouseout', 'click'].forEach(n => pane.addEventListener(n, read));
+  infoScrim.classList.add('on'); infoPanel.classList.add('on');
+  document.body.style.overflow = 'hidden';
 }
-/** p = 0..1 of the session: sprout, trunk, branches in turn, leaves, then blossoms. */
-function fzGrow(p){
-  if (!fzParts) return;
-  const ease = t => 1 - Math.pow(1 - t, 2);
-  const seg = (a, d) => Math.max(0, Math.min(1, (p - a) / d));
-  const sprout = document.getElementById('fzSprout');
-  sprout.style.transform = `scale(${0.35 + 0.65 * Math.min(1, p / 0.05)})`;
-  sprout.style.opacity = 1 - Math.max(0, Math.min(1, (p - 0.12) / 0.1));
-  const thick = 0.55 + 0.45 * ease(Math.min(1, p / 0.85));       // older wood thickens as the tree grows
-  fzParts.br.forEach(b => {
-    const g = ease(seg(b.b, b.dur));
-    b.el.style.strokeDashoffset = (1 - g).toFixed(3);
-    b.el.style.strokeWidth = (b.w * thick).toFixed(2);
-  });
-  fzParts.lf.forEach(l => l.el.classList.toggle('on', p >= l.b));
-  fzParts.fl.forEach(f => f.el.classList.toggle('on', p >= f.b));
-}
-
-function fzSetup(){
-  clearInterval(FZ.timer); FZ.state = 'setup'; fz.dataset.state = 'setup';
-  fz.classList.remove('withered'); fzBtn.classList.remove('arm');
-  document.getElementById('fzMsg').textContent = 'Start planting today!';
-  document.getElementById('fzHint').textContent = 'Drag the ring to set the time';
-  document.getElementById('fzTime').textContent = fzFmt(FZ.min * 60000);
-  fzBtn.textContent = 'Plant';
-  fzRingAt(FZ.min / FZ_MAX);
-  fzGrow(1);                                            // a full tree to show what you're growing
-  document.title = FZ.title;
-}
-function fzTick(){
-  const left = Math.max(0, FZ.end - Date.now()), p = 1 - left / FZ.total;
-  document.getElementById('fzTime').textContent = fzFmt(left);
-  document.title = `${fzFmt(left)} · Focus`;
-  fzRingAt(p); fzGrow(p);
-  if (left <= 0) fzFinish();
-}
-function fzPlant(){
-  FZ.total = FZ.min * 60000; FZ.end = Date.now() + FZ.total; FZ.state = 'run'; fz.dataset.state = 'run';
-  document.getElementById('fzMsg').textContent = 'Stay focused — your tree is growing';
-  document.getElementById('fzHint').textContent = '';
-  fzBtn.textContent = 'Give up';
-  fzGrow(0);
-  setTimeout(fzTick, 60);
-  FZ.timer = setInterval(fzTick, 1000);
-}
-function fzFinish(){
-  clearInterval(FZ.timer); FZ.state = 'done'; fz.dataset.state = 'done';
-  fzGrow(1); fzRingAt(1);
-  document.getElementById('fzTime').textContent = '00:00';
-  document.getElementById('fzMsg').textContent = `Your tree has grown — ${FZ.min} minutes of focus`;
-  fzBtn.textContent = 'Done';
-  document.title = FZ.title;
-  fzChime();
-}
-function fzWither(){
-  clearInterval(FZ.timer); FZ.state = 'withered'; fz.dataset.state = 'withered';
-  fz.classList.add('withered'); fzBtn.classList.remove('arm');
-  document.getElementById('fzMsg').textContent = 'You gave up — the tree withered';
-  fzBtn.textContent = 'Close';
-  document.title = FZ.title;
-}
-/** A soft two-note chime, made on the spot — no sound files. */
-function fzChime(){
-  try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
-    [[659.25, 0], [987.77, 0.22]].forEach(([f, t])=>{
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, ac.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.18, ac.currentTime + t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 1.2);
-      o.connect(g).connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 1.3);
-    });
-  } catch {}
-}
-function fzOpen(){ fzBuild(Date.now()); fzSetup(); fz.classList.add('on'); fzBtn.focus(); }
-function fzClose(){
-  if (FZ.state === 'run') return;                      // a running tree only ends by finishing or giving up
-  clearInterval(FZ.timer); fz.classList.remove('on'); document.title = FZ.title;
-  document.getElementById('focusTileSub').textContent = `${FZ.min} min`;
-}
-fzBtn.addEventListener('click', ()=>{
-  if (FZ.state === 'setup') fzPlant();
-  else if (FZ.state === 'run'){
-    if (!fzBtn.classList.contains('arm')){              // a second tap gives up — one slip can't kill the tree
-      fzBtn.classList.add('arm'); fzBtn.textContent = 'Tap again to give up';
-      clearTimeout(FZ.armT);
-      FZ.armT = setTimeout(()=>{ if (FZ.state === 'run'){ fzBtn.classList.remove('arm'); fzBtn.textContent = 'Give up'; } }, 3000);
-    } else fzWither();
-  }
-  else fzClose();
-});
-document.getElementById('fzClose').addEventListener('click', fzClose);
-document.getElementById('focusTile').addEventListener('click', fzOpen);
-
-// setting the time: drag round the ring, scroll, or arrow keys — 5-minute steps
-function fzSetMin(m){
-  FZ.min = Math.max(FZ_MIN, Math.min(FZ_MAX, Math.round(m / 5) * 5));
-  document.getElementById('fzTime').textContent = fzFmt(FZ.min * 60000);
-  fzRingAt(FZ.min / FZ_MAX);
-}
-function fzFromPointer(e){
-  const r = fzDial.getBoundingClientRect();
-  const x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
-  let a = Math.atan2(x, -y) / (2 * Math.PI); if (a < 0) a += 1;
-  // past the top in either direction pins to the nearer end instead of wrapping round
-  if (FZ.min >= 100 && a < 0.25) a = 1;
-  if (FZ.min <= 30 && a > 0.75) a = 0;
-  fzSetMin(a * FZ_MAX);
-}
-let fzDragging = false;
-fzDial.addEventListener('pointerdown', e=>{ if (FZ.state !== 'setup') return; fzDragging = true; fzDial.setPointerCapture(e.pointerId); fzFromPointer(e); });
-fzDial.addEventListener('pointermove', e=>{ if (fzDragging) fzFromPointer(e); });
-fzDial.addEventListener('pointerup', ()=>{ fzDragging = false; });
-fzDial.addEventListener('wheel', e=>{ if (FZ.state !== 'setup') return; e.preventDefault(); fzSetMin(FZ.min + (e.deltaY < 0 ? 5 : -5)); }, { passive:false });
-document.addEventListener('keydown', e=>{
-  if (!fz.classList.contains('on')) return;
-  if (e.key === 'Escape'){ fzClose(); e.stopImmediatePropagation(); return; }
-  if (FZ.state !== 'setup') return;
-  if (e.key === 'ArrowUp' || e.key === 'ArrowRight'){ e.preventDefault(); fzSetMin(FZ.min + 5); }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowLeft'){ e.preventDefault(); fzSetMin(FZ.min - 5); }
-}, true);
+document.getElementById('hlTile').addEventListener('click', openHealth);
 
 /* ============================================================
    STICKY NOTES — free text on the left rail, outside the score
@@ -7565,7 +7387,7 @@ document.addEventListener('keydown', e => {
 /* ============================================================
    SETTINGS — profile name, what's on screen, data & backups
    ============================================================ */
-/* { name?, hide:{ notes?, deadlines?, mindmaps?, network?, clock?, focus? } } under a reserved key, so it
+/* { name?, hide:{ notes?, deadlines?, mindmaps?, network?, clock?, german?, health? } } under a reserved key, so it
    travels with the log. Hiding a part never touches its data — turning it back on brings it back. */
 const PREF_KEY = '_prefs';
 const prefs = () => (DB[PREF_KEY] && typeof DB[PREF_KEY] === 'object') ? DB[PREF_KEY] : {};
@@ -7578,8 +7400,8 @@ const SHOW = [
   { k:'mindmaps',  t:'Mind maps',     d:'Under the deadlines' },
   { k:'network',   t:'Network',       d:'The bottom of the right column' },
   { k:'clock',     t:'Flip clock',    d:'Under the calendar' },
-  { k:'focus',     t:'Focus timer',   d:'The tile beside the clock' },
-  { k:'german',    t:'German',        d:'The Duolingo tile beside Focus' },
+  { k:'german',    t:'German',        d:'The Duolingo tile beside the clock' },
+  { k:'health',    t:'Health',        d:'The Fitbit tile beside German' },
 ];
 /* light (the original), dark, or follow the system. Mirrored to localStorage so the page can
    pick it up before its first paint. */
@@ -7638,9 +7460,9 @@ function applyPrefs(){
   root.classList.toggle('hide-mm', !!h.mindmaps);
   root.classList.toggle('hide-nw', !!h.network);
   root.classList.toggle('hide-clock', !!h.clock);
-  root.classList.toggle('hide-focus', !!h.focus);
   root.classList.toggle('hide-german', !!h.german || !duoOn());
-  renderDuo();
+  root.classList.toggle('hide-health', !!h.health || !healthOn());
+  renderDuo(); renderHealth();
   applyTheme();
   renderMe();
 }
@@ -8187,7 +8009,10 @@ function sleepEl(t, e, k, delay){
     const s = sleepScore(v, t.pts);
     ptsEl.textContent = (s>0?'+':s<0?'−':'') + Math.abs(Math.round(s*10)/10);
     ptsEl.className = 'pts ' + (s > 0 ? 'g' : s < 0 ? 'b' : '');
+    const hl = healthDay(k), band = hl && hl.auto != null && hl.auto === v;     // the Fitbit's own number, not typed over
+    hint.title = band ? 'Filled in from the Fitbit. Type a number and yours counts instead.' : '';
     hint.textContent = v === null ? `Not logged · −${t.pts}`
+      : band && hl.from ? `⌚ ${hl.from}–${hl.to}`
       : (v >= SLEEP_LO && v <= SLEEP_HI) ? 'In the 6–8 h window ✓'
       : (v < SLEEP_LO ? 'Short of 6 h' : 'Over 8 h');
     wrap.querySelectorAll('.chip').forEach(c=> c.classList.toggle('on', Number(c.dataset.h) === v));
@@ -9143,6 +8968,7 @@ function renderPMore(){
       <span class="t"><b>${escHtml(name || 'Set your name')}</b><span>${DEMO ? 'Demo' : `Day ${Math.max(1, dayNumber(today()))}`}</span></span></button>
     <div class="pm-list">
       ${row('bank', '🏦', 'Money', smsPending().length ? `${smsPending().length} bank text${smsPending().length === 1 ? '' : 's'} to answer` : 'Income, statement and fixed deposits')}
+      ${healthOn() ? row('health', '❤️', 'Health', (d => d && d.asleep ? `Slept ${hm(d.asleep)}${d.rhr ? ` · ♥ ${d.rhr}` : ''}` : 'Sleep, heart and steps from the Fitbit')(healthDay(key(today())))) : ''}
       ${row('journal', '📖', 'Journal', 'A few lines about each day')}
       ${row('analytics', '📊', 'Analytics', 'Scores, streaks and charts')}
       ${row('rank', '⚔️', 'Rank & level', 'Where you stand, and what moves it')}
@@ -9155,7 +8981,7 @@ function renderPMore(){
 }
 pMore.addEventListener('click', e=>{
   const b = e.target.closest('[data-pm]'); if (!b) return;
-  ({ bank: ()=> openBank(), journal: ()=> openJournal(), analytics: ()=> phoneTab('analytics'),
+  ({ bank: ()=> openBank(), health: ()=> openHealth(), journal: ()=> openJournal(), analytics: ()=> phoneTab('analytics'),
      rank: ()=> openInfo('rank'), settings: openSettings })[b.dataset.pm]();
 });
 pMore.addEventListener('change', e=>{ if (e.target.id === 'pmDark') setTheme(e.target.checked ? 'dark' : 'light', centreOf(e.target)); });

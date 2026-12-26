@@ -28,7 +28,7 @@ connector needs no sign-in, so treat the whole address like a password. Claude C
 `https://<worker>.workers.dev/mcp` with the header `Authorization: Bearer <MCP_SECRET>`. With no
 `MCP_SECRET` set, or the wrong one, `/mcp` answers 404 like any unknown page.
 
-It offers 31 tools, each one of the REST actions below (same rules, change log and undo):
+It offers 33 tools, each one of the REST actions below (same rules, change log and undo):
 
 | Area | Tools |
 |---|---|
@@ -39,6 +39,7 @@ It offers 31 tools, each one of the REST actions below (same rules, change log a
 | Money | `list_money_texts`, `answer_money_text`, `tag_spending`, `split_cash` |
 | Network | `list_people`, `get_person`, `add_person`, `update_person`, `add_conversation`, `edit_conversation` |
 | German | `get_german` |
+| Health | `get_health`, `connect_health` |
 | Safety | `recent_changes`, `undo` |
 
 The server's instructions (sent when Claude connects) say how the app works: missed tasks
@@ -54,6 +55,31 @@ use it. For Claude Code: `claude mcp add --transport http monthly-plan https://<
 
 **Cut it off.** `npx wrangler secret put MCP_SECRET` with a new value — the old address stops
 working at once.
+
+## Health from the Fitbit (`src/health.js`)
+
+```
+Fitbit ─▶ Google Health app (phone) ─▶ Google ─Google Health API─▶ this Worker ─▶ _health, and today's sleep
+```
+
+Every 5 minutes the cron reads sleep, steps, resting heart rate, heart-rate variability, blood oxygen
+and breathing. Today's `sleep` is filled in from the night that ended today, unless a number was typed
+by hand; a past day is never changed. It only reads: the three scopes are all `.readonly`.
+
+**Set it up once**
+1. Google Cloud console → a project of its own → enable **Google Health API**.
+2. Google Auth Platform → consent screen: *External*. Branding: homepage `https://<worker>.workers.dev/health/about`,
+   privacy policy `…/health/privacy` (the Worker serves both). Then **Publish app** (Audience). In *Testing*, Google
+   ends the connection every 7 days. Unverified is fine for your own account; Google shows a warning.
+3. Clients → *Web application* with the redirect address `https://<worker>.workers.dev/health/callback`.
+4. `npx wrangler secret put` for `HEALTH_CLIENT_ID`, `HEALTH_CLIENT_SECRET` and `HEALTH_REDIRECT` (that same address).
+5. Ask Claude to *connect Google Health* (`connect_health`), open the link, tick every box, press **Connect**.
+
+The link carries a signed state that lasts an hour, and the way back only shows a button: nothing is saved
+until it is pressed. The refresh token is kept encrypted (AES-GCM, keyed from the client secret) at
+`users/{uid}/meta/health-auth`, apart from the log. A new client secret means connecting again. If Google
+ends the connection, the app's Health tile says *Disconnected*: ask for a new link. To cut it off yourself,
+remove kERNAL at myaccount.google.com/connections.
 
 ## Bank texts from the phone
 

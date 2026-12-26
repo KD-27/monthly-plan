@@ -90,14 +90,19 @@ const TOOLS = {
   /* ---- German (Duolingo) ---- */
   get_german: ['GET', '/api/duolingo', 'German on Duolingo: streak, whether I practised today and how much XP, the last 14 days. Synced from my Duolingo profile every 5 minutes; the German task ticks itself when today\'s XP goes up.', obj({}), READ],
 
+  /* ---- health (Fitbit, through Google Health) ---- */
+  get_health: ['GET', '/api/google-health', 'Sleep (with stages), resting heart rate, heart-rate variability, blood oxygen, breathing and steps from my Fitbit: today and the last 14 days. Synced every 5 minutes; the sleep fills in that day\'s sleep hours by itself.', obj({}), READ],
+  connect_health: ['POST', '/api/google-health/connect', 'Get the link that connects (or reconnects) Google Health. Give me the link to open; it lasts one hour.', obj({}), WRITE],
+
   /* ---- safety ---- */
   recent_changes: ['GET', '/api/log', 'What was changed through here recently.', obj({ limit: num('How many (up to 30).') }), READ],
   undo: ['POST', '/api/undo', 'Take back the last change made through here (refused if the app changed it since). Bank-text answers are corrected by answering again instead.', obj({}), DEL],
 };
 
-const INSTRUCTIONS = `This is kERNAL (it was called Monthly Plan), my personal hub: my daily discipline tracker, plus money, notes, deadlines, mind maps and my network of people, and German on Duolingo (a scored daily task that ticks itself).
+const INSTRUCTIONS = `This is kERNAL (it was called Monthly Plan), my personal hub: my daily discipline tracker, plus money, notes, deadlines, mind maps and my network of people, German on Duolingo (a scored daily task that ticks itself), and sleep and health numbers from my Fitbit.
 - Each day has tasks I tick. Done tasks add their points; tasks NOT done subtract them. That is the point of the app (a Solo Leveling-style "System"), so never soften it. A day's score locks at midnight, Sri Lanka time. Days can be logged up to today, never ahead.
 - A day also has water (ml), sleep (hours), weight (kg), money spent (LKR), big purchases and a one-page journal. Money never enters the score.
+- Sleep fills itself in from the Fitbit (get_health). Log sleep_hours only when I say a number myself: mine then stays for that day. Health numbers never enter the score, except sleep.
 - From one message, catch every item and send them together in one log_day call. Never invent task names: use list_tasks, and offer did_you_mean when a phrase doesn't match.
 - Bank texts: card purchases, online payments and ATM withdrawals count as that day's spending by themselves. Before logging money I mention with spent_add or big_purchase, check list_money_texts (status logged): if a bank text already counted it (same day, same amount), don't add it again. When get_summary shows texts waiting, ask me about them in one short line each.
 - When "ok" is false, tell me the error plainly, or ask which one I meant from "options".

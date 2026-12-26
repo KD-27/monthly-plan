@@ -25,6 +25,7 @@
    SMS Forwarder app; it opens that one address and nothing else (money-texts.js).
    ============================================================ */
 import { handleMcp } from './mcp.js';
+import { HEALTH_KEY, healthReady, connectLink, healthCallback, syncHealth, healthView } from './health.js';
 import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, reversedBy, otherHalf, ANSWERS,
          SPEND_CATS, CAT_LABEL, readCat, catOf, catView, spends, isCash, cashLeft, needsTag, splitAdd } from './money-texts.js';
 
@@ -50,10 +51,18 @@ class Bad extends Error {
 class Conflict extends Error {}
 
 export default {
-  async fetch(request, env){
+  async fetch(request, env, exec){
     // Claude's connector: /mcp/<MCP_SECRET> (mcp.js) — every other path is the REST API
-    const mcp = await handleMcp(request, env, new URL(request.url), handle, sameText);
-    return mcp || handle(request, env);
+    const url = new URL(request.url);
+    const mcp = await handleMcp(request, env, url, handle, sameText);
+    if (mcp) return mcp;
+    // the way back from Google's consent page (health.js)
+    try {
+      const page = await healthCallback(request, env, url, makeContext, change, sameText,
+        () => exec.waitUntil(handle(new Request('https://cron.internal/api/google-health/sync', { method: 'POST' }), env, { internal: true })));
+      if (page) return page;
+    } catch (err){ console.error(err); return new Response('The bridge hit a problem connecting Google Health. Ask Claude for a new link.', { status: 500 }); }
+    return handle(request, env);
   },
   /* every minute (wrangler.toml [triggers]) */
   async scheduled(event, env, ctx){
@@ -65,6 +74,10 @@ export default {
     if (m % 5 === 0 || m >= 23 * 60 + 30)
       ctx.waitUntil(handle(new Request('https://cron.internal/api/duolingo/sync', { method: 'POST' }), env, { internal: true })
         .then(r => r.text()).then(t => console.log('duolingo sync', t.replace(/\s+/g, ' ').slice(0, 400))));
+    // sleep and the day's numbers from Google Health: every 5 minutes, and at 23:58 before the day locks
+    if (m % 5 === 2 || m === 23 * 60 + 58)
+      ctx.waitUntil(handle(new Request('https://cron.internal/api/google-health/sync', { method: 'POST' }), env, { internal: true })
+        .then(r => r.json()).then(d => { if (!d.ok || d.failed) console.log('health sync:', d.error || d.failed.join(' · ')); }));
   },
 };
 
@@ -84,10 +97,11 @@ async function handle(request, env, { internal = false } = {}){
       if (env.READ_ONLY === '1' && request.method !== 'GET' && path !== '/api/write-test')
         throw new Bad('This bridge is read-only for now — nothing was changed. Log it in the app.', 403);
     }
-    if (path === '/api/duolingo/sync' && !internal) throw new Bad('Only the bridge itself runs this.', 404);
+    if (['/api/duolingo/sync', '/api/google-health/sync', '/api/google-health/connect'].includes(path) && !internal) throw new Bad('Only the bridge itself runs this.', 404);
     const handler = ROUTES[`${request.method} ${path}`];
     if (!handler) throw new Bad(`No such endpoint: ${request.method} ${url.pathname}. GET /api/help lists them.`, 404);
     const ctx = await makeContext(request, env, url);
+    ctx.internal = internal;
     // say on every answer which log this is, so nothing stale in the chat can say otherwise
     const source = ctx.fs.place.docs === 'demo' ? 'demo sample data (for testing)' : 'real log, live';
     return json({ ok: true, source, ...(env.READ_ONLY === '1' && !internal ? { access: 'read-only' } : {}), ...(await handler(ctx)) });
@@ -186,6 +200,9 @@ function firestore(env){
       return out;
     },
     async config(){ const d = await call('GET', `${user}/meta/${place.config}`); return d && d.fields && d.fields.j ? JSON.parse(d.fields.j.stringValue) : null; },
+    /* small documents beside the config (the health token), outside the log the app syncs */
+    async getMeta(name){ const d = await call('GET', `${user}/meta/${demo ? 'demo-' : ''}${name}`); return d && d.fields && d.fields.j ? JSON.parse(d.fields.j.stringValue) : null; },
+    async setMeta(name, value){ await call('PATCH', `${user}/meta/${demo ? 'demo-' : ''}${name}?updateMask.fieldPaths=j`, { fields: { j: { stringValue: JSON.stringify(value) } } }); },
     async log(entry){
       await call('POST', `${user}/${place.log}`, { fields: {
         at: { timestampValue: new Date().toISOString() }, what: { stringValue: entry.what },
@@ -341,6 +358,8 @@ function matchTask(list, phrase){
   const near = scored.filter(x => x.s > 0).slice(0, 4).map(x => x.t.label);
   throw new Bad(`I couldn't tell which task "${phrase}" is.`, 400, { did_you_mean: near.length ? near : list.map(t => t.label) });
 }
+/** Asked by the MCP connector (or the cron), not over REST. Set in handle(), never from the request. */
+const internalOnly = ctx => ctx.internal === true;
 const isGymPhrase = s => /^(went to (the )?gym|gym( day| session)?|workout|worked out|trained|training)$/i.test(String(s).trim());
 
 /** A day, laid out for reading back. */
@@ -385,6 +404,8 @@ const ROUTES = {
       open_deadlines: dl.slice(0, 8).map(d => deadlineView(ctx, d)),
       notes: (all._notes || []).length, mind_maps: (all._mindmaps || []).map(m => m.root.text || '(untitled)'),
       money_texts_pending: (all[SMS_KEY] || []).filter(x => x.status === 'pending').map(textView),
+      // Google Health never connected, or Google ended it: say so, with the link that fixes it (never through the REST door)
+      ...(internalOnly(ctx) && healthReady(ctx.env) && !(all[HEALTH_KEY] && all[HEALTH_KEY].connected) ? { google_health: { connected: false, connect_link: await connectLink(ctx.env), note: 'Open the link within an hour to connect the Fitbit numbers.' } } : {}),
     };
   },
   'GET /api/day': async ctx => { const k = parseDate(ctx, ctx.q('date')); return { day: dayView(ctx, k, (await ctx.fs.get(k)).value) }; },
@@ -844,6 +865,14 @@ const ROUTES = {
     return { german: duoView(d, ctx.today), ticked: !!(tick && task) };
   },
 
+  /* ---- Google Health (Fitbit): health.js ---- */
+  'GET /api/google-health': async ctx => ({ health: healthView((await ctx.fs.get(HEALTH_KEY)).value, ctx.today) }),
+  'POST /api/google-health/sync': async ctx => syncHealth(ctx, change, blankDay, stamp),
+  'POST /api/google-health/connect': async ctx => {
+    if (!healthReady(ctx.env)) throw new Bad('The bridge has no HEALTH_CLIENT_ID and HEALTH_CLIENT_SECRET set.', 500);
+    return { open: await connectLink(ctx.env), how: 'Open this link in a browser, choose the Google account the Google Health app uses, tick every box, then press Connect. It works for one hour.' };
+  },
+
   'GET /api/log': async ctx => ({ changes: (await ctx.fs.recent(Math.min(Number(ctx.q('limit')) || 10, 30))).map(e => ({ at: e.at, what: e.what, undone: e.undone })) }),
   'POST /api/undo': async ctx => {
     const last = (await ctx.fs.recent(30)).find(e => !e.undone && !/^undo/.test(e.what));
@@ -1065,5 +1094,6 @@ const HELP = [
   'POST /api/cash-split {id|match?, parts:[{amount?, category, note?}], remove?: n|words|"all"} — ATM cash as it gets spent; a part with no amount takes all that is left; the ATM fee is Other by itself',
   'GET  /api/people?q=&tag=&kind= · GET /api/person?id|match · POST /api/person {name, role?, kind?, tags?, about?, reach?} · PATCH /api/person {id|match, name?, role?, kind?, tags?|add_tags?|remove_tags?, about?|about_append?, reach?|add_reach?} · POST /api/person/talk {id|match, date?, text} · PATCH /api/person/talk {id|match, talk, text?|append?, date?}',
   'GET  /api/duolingo — German on Duolingo: streak, XP today, the last 14 days (synced every 5 minutes; the German task ticks itself)',
+  'GET  /api/google-health — sleep, resting heart rate, HRV, blood oxygen, breathing and steps from Google Health (synced every 5 minutes; sleep fills itself in)',
   'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back (not bank texts: answer those again instead)',
 ];

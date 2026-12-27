@@ -22,7 +22,10 @@
    happen, so the card bill's payment is never counted again.
    ============================================================ */
 export const SMS_KEY = '_sms';
-const KEEP = 300;                           // texts kept besides the pending ones
+// texts kept besides the pending ones: the ones that count as money (about seven months), and the rest (offers,
+// declined payments, own money moving). They live in one Firestore document that is read whole and synced to
+// every device, so the list also stays under KEEP_BYTES — well below Firestore's 1 MiB.
+const KEEP = 600, KEEP_REST = 200, KEEP_BYTES = 400e3;
 // what a text can be counted as: spending, income, the credit-card bill, or nothing ('big' is only
 // read back from texts answered before 4 Dec 2026 — it is no longer offered)
 const AS = ['daily', 'income', 'card', 'none'];
@@ -305,9 +308,15 @@ export function otherHalf(list, x){
   return list.find(y => y.kind === want && y.status === 'pending' && Math.abs((y.amount || 0) - (x.amount || 0)) < 0.005 && days(y.date) <= 1) || null;
 }
 
-/** Newest first; every pending one stays, the rest are trimmed to KEEP. */
+/** Newest first; every pending one stays. The ones that count as money go last: dropping one loses its category. */
 export function trimList(list){
-  let kept = 0;
-  return list.filter(x => x.status === 'pending' || kept++ < KEEP);
+  const size = x => new TextEncoder().encode(JSON.stringify(x)).length + 1;
+  const counts = x => x.status === 'logged' && x.as !== 'none';
+  let money = 0, rest = 0, bytes = 0;
+  const keep = new Set(list.filter(x => x.status === 'pending'));
+  keep.forEach(x => { bytes += size(x); });
+  for (const x of list) if (counts(x) && money < KEEP && bytes + size(x) <= KEEP_BYTES){ keep.add(x); money++; bytes += size(x); }
+  for (const x of list) if (!keep.has(x) && !counts(x) && rest < KEEP_REST && bytes + size(x) <= KEEP_BYTES){ keep.add(x); rest++; bytes += size(x); }
+  return list.filter(x => keep.has(x));
 }
 export const ANSWERS = AS;

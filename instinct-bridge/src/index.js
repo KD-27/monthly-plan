@@ -67,14 +67,15 @@ export default {
   },
   /* every minute (wrangler.toml [triggers]) */
   async scheduled(event, env, ctx){
-    // a foreign payment whose rate couldn't be fetched when it came in: try again
-    ctx.waitUntil(handle(new Request('https://cron.internal/api/money-texts/convert', { method: 'POST' }), env, { internal: true }));
     // German on Duolingo: every 5 minutes, and every minute in the last half hour before the day locks
     const local = new Date(event.scheduledTime + Number(env.TZ_OFFSET_MINUTES ?? 330) * 60000);
     const m = local.getUTCHours() * 60 + local.getUTCMinutes();
     if (m % 5 === 0 || m >= 23 * 60 + 30)
       ctx.waitUntil(handle(new Request('https://cron.internal/api/duolingo/sync', { method: 'POST' }), env, { internal: true })
         .then(r => r.text()).then(t => console.log('duolingo sync', t.replace(/\s+/g, ' ').slice(0, 400))));
+    // a foreign payment whose rate couldn't be fetched when it came in: try again, every 5 minutes (it reads the whole list of texts)
+    if (m % 5 === 1)
+      ctx.waitUntil(handle(new Request('https://cron.internal/api/money-texts/convert', { method: 'POST' }), env, { internal: true }));
     // sleep and the day's numbers from Google Health: every 5 minutes, and at 23:58 before the day locks
     if (m % 5 === 2 || m === 23 * 60 + 58)
       ctx.waitUntil(handle(new Request('https://cron.internal/api/google-health/sync', { method: 'POST' }), env, { internal: true })
@@ -666,7 +667,7 @@ const ROUTES = {
     if (item.kind === 'foreign') return { stored: true, text: (await convertForeign(ctx, [item]))[0] || textView(item) };
     return { stored: true, text: textView(item) };
   },
-  /* (internal, every minute) count waiting foreign payments at today's rate */
+  /* (internal, every 5 minutes) count waiting foreign payments at today's rate */
   'POST /api/money-texts/convert': async ctx => {
     const list = (await ctx.fs.get(SMS_KEY)).value || [];
     const waiting = list.filter(x => x.kind === 'foreign' && x.currency && x.status === 'pending');

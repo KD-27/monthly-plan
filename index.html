@@ -2901,10 +2901,17 @@ if (SERVED){
 
    Signed in with Google, every key of DB is its own document at
    users/{uid}/db/{key} in Firestore, holding the value as JSON text. A change
-   on either device reaches the other in a second or two; offline, Firestore
-   keeps the writes on the device and sends them once it's back online.
-   Keys merge one by one: the latest change to a day wins, and a change to
-   another day never touches it. data.json stays on the laptop as a backup.
+   on either device reaches the other in a second or two.
+
+   A device never replaces a document with its own copy: the bridge or the other
+   device may have added a payment, a tick or a night's sleep it hasn't seen yet
+   (before 27 Dec 2026 that wiped them). What is sent is an *op* — the value this
+   device started from (b), what it made of it (m) and an id (w). In one
+   transaction the cloud's copy is read and the two sets of changes are combined
+   (merge3). The document keeps the last few ids, so an op whose answer got lost
+   is never applied twice.
+   Ops not confirmed yet are kept in localStorage (<store key>.unsent) and sent
+   again when the app is next open and online. data.json stays on the laptop as a backup.
 
    The Firebase calls are in the module script at the end of the page; this
    part only keeps the books, and talks to that through CLOUD.api.
@@ -2915,14 +2922,135 @@ const CLOUD = {
   state: 'off',       // off | loading | out | synced | syncing | offline | error
   ready: false,       // the cloud's copy has been merged in; from here on changes flow both ways
   cloud: {},          // key -> JSON text, as the cloud last showed it
-  known: {},          // key -> JSON text the cloud holds, or will once our writes land
-  base: {},           // key -> JSON text at sign-in, to spot edits made while it was loading
+  known: {},          // key -> the cloud's JSON text that our copy was built on
+  base: {},           // the same, until the cloud's copy is in: DB as it was when the app opened
+  unsent: {},         // key -> { b, m, w, s } — an op; s = it has been sent, so it no longer changes
+  only: new Set(),    // keys only this device had at sign-in: sent up unless the cloud has them after all
+  passed: new Set(),  // keys the cloud changed while an op of ours was on its way
+  busy: false, again: false, turn: 0,
   timer: 0,
   redraw: new Set(), waiting: false, warned: false,
 };
 const CLOUD_UID = STORE_KEY + '.cloudUid';      // this device has synced with this account before
+const CLOUD_UNSENT = STORE_KEY + '.unsent';
 const dbJson = k => DB[k] === undefined ? undefined : JSON.stringify(DB[k]);
-const isBlankJson = j => j === undefined || j === JSON.stringify(blankDay());
+const cloudSeen = () => { try { return localStorage.getItem(CLOUD_UID); } catch { return null; } };
+
+/* ---- combining two sets of changes ---- */
+const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const sameJson = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** What `m` (here) and `c` (there) make together, both having started from `b`. A part only one side changed
+    is taken from that side; day totals add up; lists keep what each side added and drop what each removed;
+    where both changed the same single thing, this device's wins. `at` is [the log's key, …fields]. */
+function merge3(b, m, c, at){
+  if (sameJson(c, b)) return m;
+  if (sameJson(m, b)) return c;
+  const f = at[at.length - 1], day = isDayKey(at[0]) && at.length === 2;
+  // before "both the same": 250 ml added on each device is 500 ml
+  if (typeof m === 'number' && typeof c === 'number' && ((day && (f === 'money' || f === 'water')) || (at[0] === '_finance' && f === 'card')))
+    return Math.max(0, Math.round((c + m - (b || 0)) * 100) / 100);
+  if (m === undefined) return c;                       // removed here but changed there: keep it
+  if (c === undefined) return m;
+  if (isMap(m) && isMap(c)){
+    const B = isMap(b) ? b : {}, out = {};
+    for (const k of new Set([...Object.keys(c), ...Object.keys(m)])){
+      const v = merge3(B[k], m[k], c[k], [...at, k]);
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  }
+  if (Array.isArray(m) && Array.isArray(c)) return mergeList(Array.isArray(b) ? b : [], m, c, at);
+  if (typeof m === 'string' && typeof c === 'string' && ((day && f === 'note') || (at[0] === '_notes' && f === 'html'))){
+    const was = typeof b === 'string' ? b : '', br = f === 'html' ? '<br>' : '\n';   // writing is never dropped
+    if (m.includes(c)) return m;
+    if (c.includes(m)) return c;
+    if (was && m.startsWith(was) && c.startsWith(was)) return c + br + m.slice(was.length).replace(/^\s+/, '');
+    return c + br + m;
+  }
+  return m;
+}
+/** Lists: items are matched by id where every one has its own, else by what they hold. */
+function mergeList(b, m, c, at){
+  const byId = [b, m, c].every(l => l.every(x => isMap(x) && x.id != null) && new Set(l.map(x => x.id)).size === l.length);
+  const index = l => { const n = {}, out = new Map(); l.forEach(x => { let k = byId ? String(x.id) : JSON.stringify(x); if (!byId){ n[k] = (n[k] || 0) + 1; k += '#' + n[k]; } out.set(k, x); }); return out; };
+  const B = index(b), M = index(m), C = index(c), val = new Map();
+  for (const k of new Set([...M.keys(), ...C.keys()])){
+    const inM = M.has(k), inC = C.has(k);
+    if (inM && inC) val.set(k, merge3(B.get(k), M.get(k), C.get(k), [...at, k]));
+    else if (!B.has(k)) val.set(k, inM ? M.get(k) : C.get(k));                          // added on one side
+    else if (!sameJson(B.get(k), inM ? M.get(k) : C.get(k))) val.set(k, inM ? M.get(k) : C.get(k));   // removed on one, changed on the other
+  }
+  // the order: ours if the other side didn't move anything, else theirs; the rest go in after their neighbour
+  const shared = (X, Y) => [...X.keys()].filter(k => Y.has(k)).join('\n');
+  const [lead, rest] = shared(C, B) === shared(B, C) ? [M, C] : [C, M];
+  const order = [...lead.keys()].filter(k => val.has(k));
+  let prev = null;
+  for (const k of rest.keys()){
+    if (!val.has(k)) continue;
+    if (!order.includes(k)) order.splice(prev === null ? 0 : order.indexOf(prev) + 1, 0, k);
+    prev = k;
+  }
+  return order.map(k => val.get(k));
+}
+/** The same for one key of the log, as JSON text (undefined = not there). */
+function cloudCombine(k, b, m, c){
+  if (m === b) return c;
+  if (c === b) return m;
+  const p = j => j === undefined ? undefined : JSON.parse(j);
+  const from = b === undefined && isDayKey(k) ? blankDay() : p(b);      // two devices opened the same new day
+  return JSON.stringify(merge3(from, p(m), p(c), [k]));
+}
+/** What an op makes of the document as it is in the cloud ({ j, w } or null). Runs inside the transaction. */
+function cloudResolve(op, doc){
+  const c = doc && doc.j != null ? doc.j : undefined;
+  if (doc && Array.isArray(doc.w) && doc.w.includes(op.w)) return c;    // it did arrive last time
+  if (op.only) return c === undefined ? op.m : cloudCombine(op.k, op.b, op.m, c);
+  return cloudCombine(op.k, op.b, op.m, c);
+}
+const cloudIds = (op, doc) => [...(doc && Array.isArray(doc.w) ? doc.w : []), op.w].slice(-10);
+
+/** Put `j` into DB[k] without swapping the objects an open sheet or note is holding on to. */
+function dbAdopt(k, j){
+  const into = (old, now) => {
+    if (isMap(old) && isMap(now)){
+      Object.keys(old).forEach(f => { if (!(f in now)) delete old[f]; });
+      Object.keys(now).forEach(f => { const v = into(old[f], now[f]); delete old[f]; old[f] = v; });
+      return old;
+    }
+    if (Array.isArray(old) && Array.isArray(now)){
+      const had = new Map(old.filter(x => isMap(x) && x.id != null).map(x => [x.id, x]));
+      old.splice(0, old.length, ...now.map(x => isMap(x) && had.has(x.id) ? into(had.get(x.id), x) : x));
+      return old;
+    }
+    return now;
+  };
+  if (j === undefined) delete DB[k]; else DB[k] = into(DB[k], JSON.parse(j));
+}
+
+/* ---- what this device hasn't had confirmed yet ---- */
+function cloudKeep(){
+  try {
+    if (Object.keys(CLOUD.unsent).length) localStorage.setItem(CLOUD_UNSENT, JSON.stringify(CLOUD.unsent));
+    else localStorage.removeItem(CLOUD_UNSENT);
+  } catch { /* full or blocked: they are still sent while the app is open */ }
+}
+/** Note every key that differs from what it was built on, as an op to send. */
+function cloudNote(){
+  const from = CLOUD.ready ? CLOUD.known : CLOUD.base, U = CLOUD.unsent;
+  new Set([...Object.keys(DB), ...Object.keys(from), ...Object.keys(U)]).forEach(k => {
+    const op = U[k], j = dbJson(k);
+    if (op && op.s){ op.n = j; return; }               // on its way: later edits follow once it's confirmed
+    const b = op && !CLOUD.ready ? op.b : from[k];
+    if (j === b && !CLOUD.only.has(k)){ delete U[k]; return; }
+    if (op && op.m === j && op.b === b) return;
+    U[k] = { b, m: j, w: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), ...(CLOUD.only.has(k) ? { only: true } : {}) };
+  });
+  cloudKeep();
+}
+/* as the app opens: what was left unsent last time is part of the log, and DB as it stands is what later edits start from */
+Object.keys(DB).forEach(k => { CLOUD.base[k] = dbJson(k); });
+try { CLOUD.unsent = sane(JSON.parse(localStorage.getItem(CLOUD_UNSENT))) || {}; } catch { CLOUD.unsent = {}; }
+Object.entries(CLOUD.unsent).forEach(([k, op]) => { const j = op.s && 'n' in op ? op.n : op.m; if (j !== undefined) DB[k] = JSON.parse(j); });
 
 function cloudAttach(api){
   CLOUD.api = api; CLOUD.state = 'loading'; cloudShow();
@@ -2932,52 +3060,61 @@ function cloudFailed(){ CLOUD.state = 'error'; cloudShow(); }
 
 function cloudUser(u){
   clearTimeout(CLOUD.timer); CLOUD.timer = 0;
-  CLOUD.user = u; CLOUD.ready = false; CLOUD.cloud = {}; CLOUD.known = {}; CLOUD.base = {};
-  if (u) Object.keys(DB).forEach(k => { CLOUD.base[k] = dbJson(k); });
+  if (CLOUD.ready) CLOUD.base = { ...CLOUD.known };     // edits made while signed out are still ours to send
+  CLOUD.user = u; CLOUD.ready = false; CLOUD.cloud = {}; CLOUD.known = {}; CLOUD.only.clear(); CLOUD.passed.clear();
+  CLOUD.turn++; CLOUD.busy = CLOUD.again = false;
   CLOUD.state = u ? 'loading' : 'out';
   cloudShow();
 }
 
-/** A batch of changes from the cloud. The first full one is merged; after that each
-    change replaces that key here, unless this device changed it and hasn't sent it yet. */
+/** A batch of changes from the cloud. The first full one is merged; after that each change is
+    combined with whatever this device changed in that key and hasn't sent yet. */
 function cloudDocs(changes, meta){
   if (!CLOUD.user) return;
   changes.forEach(c => { if (c.j == null) delete CLOUD.cloud[c.k]; else CLOUD.cloud[c.k] = c.j; });
-  CLOUD.state = meta.fromCache ? 'offline' : meta.pending ? 'syncing' : 'synced';
+  CLOUD.state = meta.fromCache ? 'offline' : CLOUD.busy || meta.pending ? 'syncing' : 'synced';
   if (!CLOUD.ready){
-    let seen = null; try { seen = localStorage.getItem(CLOUD_UID); } catch {}
-    const returning = seen === CLOUD.user.uid;
+    const returning = cloudSeen() === CLOUD.user.uid;
     // first time on this device: an offline snapshot is only an empty cache — wait for the real one
     if (meta.fromCache && !returning){ CLOUD.state = 'loading'; return cloudShow(); }
     cloudMerge(returning);
     return cloudShow();
   }
-  const got = [];
-  changes.forEach(c => {
-    const k = c.k, j = c.j == null ? undefined : c.j;
-    if (j === CLOUD.known[k]) return;                 // our own write coming back
-    const mine = dbJson(k) !== CLOUD.known[k];        // changed here, not sent yet: ours is newer
-    CLOUD.known[k] = j;
-    if (mine) return;
-    if (j === undefined) delete DB[k]; else DB[k] = JSON.parse(j);
-    got.push(k);
-  });
-  if (got.length){ save(); cloudRedraw(got); }
+  cloudTake(changes.map(c => c.k));
+  if (!meta.fromCache && Object.keys(CLOUD.unsent).length && !CLOUD.timer) cloudQueue();   // back online
   cloudShow();
 }
+/** Bring these keys up to what the cloud last showed, keeping our own unsent changes on top. */
+function cloudTake(keys){
+  const got = [];
+  keys.forEach(k => {
+    const op = CLOUD.unsent[k], j = CLOUD.cloud[k], local = dbJson(k);
+    if (op && op.s){ CLOUD.passed.add(k); return; }    // ours is on its way; cloudSent() takes it from there
+    if (j === CLOUD.known[k]) return;
+    const v = cloudCombine(k, CLOUD.known[k], local, j);
+    CLOUD.known[k] = j; CLOUD.only.delete(k);
+    if (v === local) return;
+    dbAdopt(k, v); got.push(k);
+  });
+  if (got.length){ save(); cloudRedraw(got); } else cloudNote();
+}
 
-/** Sign-in on this device: bring the cloud's copy in. The cloud wins, except for a key
-    this device changed while the copy was loading. Keys only this device has are sent up —
-    on the very first sign-in that's the whole log. */
+/** Sign-in on this device: bring the cloud's copy in. The cloud wins, except for what this device
+    changed since it last heard from it. Keys only this device has are sent up — on the very first
+    sign-in that's the whole log. */
 function cloudMerge(returning){
-  const cloud = CLOUD.cloud, got = [];
-  const first = !Object.keys(cloud).length;
-  new Set([...Object.keys(DB), ...Object.keys(cloud)]).forEach(k => {
-    const local = dbJson(k), c = cloud[k];
+  const cloud = CLOUD.cloud, got = [], first = !Object.keys(cloud).length;
+  if (returning) cloudNote(); else CLOUD.unsent = {};
+  new Set([...Object.keys(DB), ...Object.keys(cloud), ...Object.keys(CLOUD.unsent)]).forEach(k => {
+    const local = dbJson(k), c = cloud[k], op = CLOUD.unsent[k];
+    if (op && op.s){ CLOUD.known[k] = op.b; return; }  // sent last time, never confirmed: ask again first
+    if (c === undefined && (!op || op.b !== undefined)){   // new to the cloud, or its offline copy is behind
+      CLOUD.known[k] = op ? op.b : local; CLOUD.only.add(k); return;
+    }
+    const v = op ? cloudCombine(k, op.b, local, c) : c;
     CLOUD.known[k] = c;
-    if (c === undefined || local === c) return;
-    if (returning && local !== CLOUD.base[k] && !isBlankJson(local)) return;   // edited while loading
-    DB[k] = JSON.parse(c); got.push(k);
+    if (v === local) return;
+    dbAdopt(k, v); got.push(k);
   });
   CLOUD.ready = true;
   try { localStorage.setItem(CLOUD_UID, CLOUD.user.uid); } catch {}
@@ -2987,24 +3124,55 @@ function cloudMerge(returning){
 }
 
 function cloudQueue(){
+  if (!CLOUD.ready && !cloudSeen()) return;            // never synced here: nothing to keep track of
+  cloudNote();
   if (!CLOUD.ready) return;
   clearTimeout(CLOUD.timer);
-  CLOUD.timer = setTimeout(cloudPush, 700);          // typing in a note sends once it pauses
+  CLOUD.timer = setTimeout(cloudPush, 700);            // typing in a note sends once it pauses
 }
 function cloudFlush(){ if (CLOUD.timer) cloudPush(); }
-/** Send every key that differs from what the cloud has. */
+/** Send every op, all in one transaction: what belongs together (a text and its day) lands together. */
 function cloudPush(){
   clearTimeout(CLOUD.timer); CLOUD.timer = 0;
   if (!CLOUD.ready) return;
-  const puts = [], dels = [];
-  new Set([...Object.keys(DB), ...Object.keys(CLOUD.known)]).forEach(k => {
-    const j = dbJson(k);
-    if (j === CLOUD.known[k]) return;
-    if (j === undefined) dels.push(k); else puts.push({ k, j });
-    CLOUD.known[k] = j;
-  });
-  if (puts.length || dels.length) CLOUD.api.write(puts, dels).catch(cloudError);
+  if (CLOUD.busy){ CLOUD.again = true; return; }
+  if (navigator.onLine === false){ cloudNote(); CLOUD.state = 'offline'; return cloudShow(); }   // the 'online' event sends them
+  cloudNote();
+  const ops = Object.entries(CLOUD.unsent).map(([k, op]) => { op.s = true; return { k, ...op }; });
+  if (!ops.length) return;
+  cloudKeep();
+  const turn = CLOUD.turn;
+  CLOUD.busy = true; CLOUD.again = false; CLOUD.state = 'syncing'; cloudShow();
+  let late; const limit = new Promise((_, no) => { late = setTimeout(() => no(Object.assign(new Error('no answer'), { code: 'unavailable' })), 30000); });
+  Promise.race([CLOUD.api.write(ops), limit]).then(out => {
+    if (turn !== CLOUD.turn) return;
+    CLOUD.busy = false; CLOUD.state = 'synced'; cloudSent(ops, out);
+    if (CLOUD.again) cloudQueue();
+  }, err => {
+    if (turn !== CLOUD.turn) return;
+    CLOUD.busy = false;
+    if (/unavailable|deadline|offline|aborted|cancelled|network/i.test(`${err && err.code} ${err && err.message}`)) CLOUD.state = 'offline';
+    else cloudError(err);
+    clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(cloudPush, 20000);     // the same ops, again
+  }).finally(() => { clearTimeout(late); cloudShow(); });
 }
+/** The cloud took these ops and answered, for each document, with what it held (read) and holds now (j). */
+function cloudSent(ops, out){
+  const got = [], missed = [];
+  ops.forEach(({ k, m, w }) => {
+    if (!CLOUD.unsent[k] || CLOUD.unsent[k].w !== w) return;
+    const now = out[k].j, local = dbJson(k), v = cloudCombine(k, m, local, now);   // edits made while it was on its way stay
+    delete CLOUD.unsent[k]; CLOUD.only.delete(k);
+    CLOUD.known[k] = now;
+    if (v !== local){ dbAdopt(k, v); got.push(k); }
+    if (CLOUD.passed.delete(k) && CLOUD.cloud[k] !== now && CLOUD.cloud[k] !== out[k].read) missed.push(k);   // changed again meanwhile
+  });
+  cloudNote();
+  if (got.length){ save(); cloudRedraw(got); }
+  else if (Object.keys(CLOUD.unsent).length) cloudQueue();
+  if (missed.length) cloudTake(missed);
+}
+window.addEventListener('online', () => { if (CLOUD.ready && Object.keys(CLOUD.unsent).length) cloudPush(); });
 
 /** The tasks and points. The laptop's config.local.js is the original and is sent up
     whenever it changes; the phone keeps the latest copy and restarts once to use it. */
@@ -9518,14 +9686,22 @@ async function firebaseCloud(){
     },
     signIn: () => A.signInWithPopup(auth, new A.GoogleAuthProvider()),
     signOut: () => A.signOut(auth),
-    async write(puts, dels){
-      const ops = [...puts.map(p => b => b.set(F.doc(db, 'users', uid, PLACE.docs, p.k), { j: p.j, t: F.serverTimestamp() })),
-                   ...dels.map(k => b => b.delete(F.doc(db, 'users', uid, PLACE.docs, k)))];
-      const runs = [];
-      for (let i = 0; i < ops.length; i += 400){              // a batch holds 500 writes at most
-        const b = F.writeBatch(db); ops.slice(i, i + 400).forEach(op => op(b)); runs.push(b.commit());
+    /* the ops of cloudPush(): read each document and write what cloudResolve() makes of it, all or nothing */
+    async write(ops){
+      const out = {};
+      for (let i = 0; i < ops.length; i += 200){             // a transaction holds 500 writes at most
+        const part = ops.slice(i, i + 200), refs = part.map(op => F.doc(db, 'users', uid, PLACE.docs, op.k));
+        await F.runTransaction(db, async tx => {
+          const snaps = await Promise.all(refs.map(r => tx.get(r)));
+          part.forEach((op, n) => {
+            const had = snaps[n].exists() ? snaps[n].data() : null, j = cloudResolve(op, had);
+            if (j === undefined){ if (had) tx.delete(refs[n]); }
+            else if (!had || j !== had.j) tx.set(refs[n], { j, t: F.serverTimestamp(), w: cloudIds(op, had) });
+            out[op.k] = { read: had ? had.j : undefined, j };
+          });
+        });
       }
-      await Promise.all(runs);
+      return out;
     },
     putConfig: j => F.setDoc(F.doc(db, 'users', uid, 'meta', PLACE.config), { j, t: F.serverTimestamp() }),
   };

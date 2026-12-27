@@ -71,8 +71,8 @@ phone; the log reaches it through your private Firestore folder, never through t
 
 ## Phone & sync
 
-- **One log, two devices.** Signed in with Google (Settings → Sync, once per device — it stays signed in), every key of the log is its own Firestore document at `users/{uid}/db/{key}`, holding the value as JSON text. A change on one device reaches the other in a second or two. Keys merge one by one: the latest change to a day wins, and a change to a different day never touches it.
-- **Offline.** Firestore keeps a copy on the device: the app opens without signal and sends queued changes once it's back online. On the laptop `data/data.json` is still written on every change, as a local backup of the same log.
+- **One log, two devices.** Signed in with Google (Settings → Sync, once per device — it stays signed in), every key of the log is its own Firestore document at `users/{uid}/db/{key}`, holding the value as JSON text. A change on one device reaches the other in a second or two. A device never replaces a day with its own copy: it sends what it changed, and that is combined with the newest copy in one Firestore transaction. Ticks, big purchases, notes and texts from both sides all stay, and money and water add up; only if both change the same single thing (say, the weight) does the later one win. (Until 27 Dec 2026 a device that was behind replaced the whole day, which wiped payments, ticks and a journal page.)
+- **Offline.** Firestore keeps a copy on the device, so the app opens without signal. Changes the cloud hasn't confirmed are kept in `localStorage` and sent once the app is open and online again; each carries an id, so one whose reply got lost is never counted twice. On the laptop `data/data.json` is still written on every change, as a local backup of the same log.
 - **First sign-in on a device.** The cloud's copy wins; keys only that device has are sent up. On the very first sign-in (an empty cloud) the whole log goes up.
 - **Settings travel too.** The phone has no `config.local.js` (it is never published), so the laptop sends its settings to `users/{uid}/meta/config`; the phone keeps the latest copy (`localStorage` `monthlyPlan.config`) and restarts once when it changes.
 - **Firestore rules** (Firebase console → Firestore → Rules) — each account reaches only its own folder:
@@ -191,7 +191,7 @@ Read `CLAUDE.md` first — it holds the rules for changing the app safely (live 
 | CONFIG | reads `window.MONTHLY_PLAN_CONFIG` from `config.local.js` (or, on the phone, the copy the cloud sent), else neutral examples: `START`, `HYG_SINCE`, `JOURNAL_SINCE`, `LEGACY_GYM_IDS`, the `TASKS` array (id, group, label, points, `since`, gym/rest variants), `MONEY_BUDGET`, `WEIGHT_START` / `WEIGHT_TARGET`; plus fixed tuning: `WATER_TARGET_ML`, `SLEEP_LO/HI/FALLOFF` (6 / 8 / 1.5 h), `GYM_TARGET` / `GYM_PENALTY` (4 / 5), `ZONE_GOOD` / `ZONE_MID` (60 / 20), `FIN_COLORS` |
 | DATE HELPERS | local-time date math (no UTC), `key()` → `YYYY-MM-DD` |
 | STORAGE | `load()` / `save()`, disk sync via `/api/data` (laptop only), heartbeat, `localStorage` mirror, corrupt-blob rescue |
-| CLOUD SYNC | `CLOUD` state, `cloudMerge` (first copy in), `cloudDocs` (changes in), `cloudPush` (changes out), `cloudConfig`, the Sync card |
+| CLOUD SYNC | `CLOUD` state, `merge3` (combining two sets of changes), `cloudMerge` (first copy in), `cloudDocs` (changes in), `cloudNote` / `cloudPush` / `cloudSent` (changes out), `cloudResolve` (what the transaction writes), `cloudConfig`, the Sync card |
 | DEMO SEED | deterministic sample history for `?demo=1` |
 | SCORING | `waterScore`, `sleepScore`, `scoreDay`, `gymWeek` (Mon–Sun weeks), `finalScore` (only for days that have ended) |
 | RANK & LEVEL | `RANK_FLOOR`, window/confirm/grace constants, hygiene and gym gates, `TITLE_TRACKS` (spending + weight ladders), `levelState` |
@@ -206,7 +206,7 @@ Read `CLAUDE.md` first — it holds the rules for changing the app safely (live 
 | PHONE | `phoneApply` / `phoneTab` (the bottom bar's pages), `renderPMore`; its layout is the PHONE block at the end of the CSS |
 | FIREBASE (module) | `firebaseCloud` — sign-in, the Firestore listener and writes, behind the small interface CLOUD SYNC uses; tests hand in `window.MP_CLOUD_TEST` instead |
 
-Other storage keys (kept out of the log on purpose): `monthlyPlan.demo.v1` (demo log), `<store key>.rank` (last rank seen, for the one-time "Rank up / Rank down" toast), `<store key>.cloudUid` (this device has synced with that account before), `monthlyPlan.theme` (the theme, applied before first paint), `monthlyPlan.config` (the phone's copy of your settings), `monthlyPlan.start` (day one, when no `START` is configured), `monthlyPlan.instinct` (the bridge's address and key, this device only).
+Other storage keys (kept out of the log on purpose): `monthlyPlan.demo.v1` (demo log), `<store key>.rank` (last rank seen, for the one-time "Rank up / Rank down" toast), `<store key>.cloudUid` (this device has synced with that account before), `<store key>.unsent` (changes the cloud hasn't confirmed yet), `monthlyPlan.theme` (the theme, applied before first paint), `monthlyPlan.config` (the phone's copy of your settings), `monthlyPlan.start` (day one, when no `START` is configured), `monthlyPlan.instinct` (the bridge's address and key, this device only).
 
 To add a task: append it to `TASKS` in your `config.local.js` with `since:'YYYY-MM-DD'` (the day it starts counting), then reload. Don't change `pts` on an existing task without a dated rule — past scores are recomputed from the log, so an undated change rewrites history.
 
@@ -237,6 +237,7 @@ To add a task: append it to `TASKS` in your `config.local.js` with `since:'YYYY-
 | 27 Dec 2026 | New logo, sharp on the taskbar; workouts from the Fitbit, and a gym one ticks *Went to gym*. |
 | 27 Dec 2026 | Health opens on the week: body check, averages against the week before, a button for each day. |
 | 27 Dec 2026 | Health became a full page: raw heart rate, steps, sleep stages, HRV and oxygen (`_healthraw`), researched healthy ranges, and comparison with your own normal. |
+| 27 Dec 2026 | Sync combines changes instead of replacing a day, so a device that is behind can't wipe payments or ticks (`.unsent`). The bridge keeps 600 bank texts that count as money and 200 others. |
 | 26 Dec 2026 | Focus timer removed. |
 | 26 Dec 2026 | Health from the Fitbit through the Google Health API: sleep fills itself in, and a tile shows sleep, heart and steps (`_health`). |
 | 15 Dec 2026 | German on Duolingo: a tile beside Focus, and a scored German task that ticks itself from the Duolingo profile (`_duolingo`). |

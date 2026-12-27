@@ -56,6 +56,8 @@ const isOneTimeCode = t => /\b(OTP|one[- ]time (pass(word|code)?|code)|verificat
 /** Money moving between my own HNB account and SOLO (wallet top-ups, reloads, TRTR): not spending, not income.
     What the reload buys is its own text (SOLO Bill Pmt./DIALOG …), counted as spending. */
 const OWN = /SOLO\s*Wallet|wallet\s*top-?up|^\s*re(load)?\s*$|\bTRTR\b/i;
+// money put into a fixed deposit (the wording is a guess until a real one comes in)
+const DEPOSIT = /\b(fixed|term|time)\s*dep(osit)?s?\b|\bF\.?D\.?(?=\s|$|\/|-|:)/i;
 
 /** What a bank text says. kind: spend | atm | credit | transfer | unknown | skip (with why) | code */
 export function readText(raw){
@@ -103,6 +105,7 @@ export function readText(raw){
     // paid in another currency: the LKR amount isn't in the text, so it waits for one
     const currency = field(t, /Amount[^:]*:\s*[\d,]+(?:\.\d+)?\s*([A-Z]{3})\b/) || 'LKR';
     if (amount && currency !== 'LKR' && !into) return { kind: 'foreign', amount, currency, place, date, how: type.toLowerCase() };
+    if (amount && !into && DEPOSIT.test(place || '')) return { kind: 'transfer', amount, place, date };
     if (amount) return { kind: into ? 'credit' : 'spend', amount, place, date, how: type.toLowerCase() };
   }
 
@@ -116,6 +119,7 @@ export function readText(raw){
     // money sent rather than spent at a shop: to a person (MB:<note>), a wallet, a reload, own accounts
     if (/\b(trf|transfer|fund|ceft|slips|own\s*a\/?c|trtr|reload|wallet\s*top-?up)\b/i.test(reason) || /^MB\s*:/i.test(reason))
       return { kind: 'transfer', ...base };
+    if (DEPOSIT.test(reason)) return { kind: 'transfer', ...base };     // put into a deposit: still mine, so it asks
     return { kind: 'spend', ...base };
   }
   // money in: "LKR … credited to Ac No …"
@@ -263,27 +267,63 @@ export function incomeMonth(k){
   return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
 }
 
+/* ---- counting, by text: the app's dayCount() and paidCount() (index.html) — change both together ----
+   A day's `tx` is { text id: LKR } (a refund is negative), part of e.money; what was typed is the rest. A
+   month's `paid` is the same for card payments, beside the bill typed in `card`. Setting a text's amount
+   by its id can be repeated without counting it twice. Texts counted this way carry led:1; older ones
+   (before 27 Dec 2026) are inside money / card with no entry of their own. */
+const txAmt = x => Math.round(totalOf(x)) * (x.kind === 'reversal' ? -1 : 1);
+const without = (o, id) => { const y = { ...(o || {}) }; delete y[id]; return Object.keys(y).length ? y : undefined; };
+const put = (o, k, v) => { if (v === undefined) delete o[k]; else o[k] = v; return o; };
+const newDay = () => ({ checks: {}, water: 0, sleep: null, money: 0, big: [], gym: false });
+export function dayCount(e, x, on){
+  const had = e.tx && x.id in e.tx, was = had ? e.tx[x.id] : 0;
+  if (on){ const a = txAmt(x); e.tx = { ...(e.tx || {}), [x.id]: a }; e.money = Math.round((e.money || 0) + a - was); }
+  else if (had){ put(e, 'tx', without(e.tx, x.id)); e.money = Math.round((e.money || 0) - was); }
+  else if (!x.led) e.money = Math.max(0, Math.round((e.money || 0) - txAmt(x)));
+  return e;
+}
+export function paidCount(m, x, on){
+  if (on) m.paid = { ...(m.paid || {}), [x.id]: Math.round(totalOf(x)) };
+  else if (m.paid && x.id in m.paid) put(m, 'paid', without(m.paid, x.id));
+  else if (!x.led) m.card = Math.max(0, Math.round((m.card || 0) - totalOf(x)));
+  return m;
+}
+/** Before a counted text is dropped for good: its day keeps the amount and the category (tc), a month its card payment.
+    Same shape as effects(); repeating it changes nothing. */
+export function keepDropped(x, monthOf, cardLines = []){
+  if (spends(x)) return [{ key: x.date, what: 'money text kept with its day', fn: e => {
+    if (!e || (x.led && !(e.tx && x.id in e.tx))) return e;
+    let c = catOf(x, cardLines);
+    if (isSplit(x)){ c = {}; for (const q of x.split) c[q.cat] = (c[q.cat] || 0) + q.amt; if (x.fee) c.other = (c.other || 0) + x.fee; if (cashLeft(x) > 0) c.cash = cashLeft(x); }
+    e = { ...e, tx: { [x.id]: txAmt(x), ...(e.tx || {}) } };
+    if (c) e.tc = { ...(e.tc || {}), [x.id]: c };
+    return e; } }];
+  if (x.status === 'logged' && x.as === 'card' && !x.led) return [{ key: '_finance', what: 'card payment kept', fn: f => {
+    const id = monthOf(x.date), m = f && f[id]; if (!m || (m.paid && x.id in m.paid)) return f;
+    const amt = Math.round(totalOf(x));
+    return { ...f, [id]: { ...m, card: Math.max(0, (m.card || 0) - amt), paid: { ...(m.paid || {}), [x.id]: amt } } }; } }];
+  return [];
+}
+
 /** The changes to make for `x` counted as `as`, or taken back (`sign` −1). Returns [{key, fn, what}]. */
 export function effects(x, as, sign, monthOf){
   const amt = totalOf(x), k = x.date, note = (textTitle(x) || 'Bank').slice(0, 40);
-  if (x.kind === 'reversal' && as === 'daily') sign = -sign;           // a refund taken off spending
-  if (as === 'daily') return [{ key: k, what: `money text ${sign > 0 ? '+' : '−'}${amt} spending ${k}`, fn: e => {
-    e = e || { checks: {}, water: 0, sleep: null, money: 0, big: [], gym: false };
-    e.money = Math.max(0, Math.round((e.money || 0) + sign * amt)); return e; } }];
+  if (as === 'daily') return [{ key: k, what: `money text ${sign > 0 ? '+' : '−'}${amt} spending ${k}`, fn: e => dayCount(e || newDay(), x, sign > 0) }];
   if (as === 'big') return [{ key: k, what: `money text ${sign > 0 ? '+' : '−'}big purchase ${k}`, fn: e => {
-    e = e || { checks: {}, water: 0, sleep: null, money: 0, big: [], gym: false };
+    e = e || newDay();
     e.big = [...(e.big || [])];
-    if (sign > 0) e.big.push({ amt: Math.round(amt), note, sms: x.id });
+    if (sign > 0) e.big.some(b => b.sms === x.id) || e.big.push({ amt: Math.round(amt), note, sms: x.id });
     else { const i = e.big.findIndex(b => b.sms === x.id); if (i >= 0) e.big.splice(i, 1); }
     return e; } }];
   if (as === 'card') return [{ key: '_finance', what: `money text ${sign > 0 ? '+' : '−'}card ${k}`, fn: f => {
-    f = f || {}; const id = monthOf(k); const m = f[id] = { income: [], card: 0, ...(f[id] || {}) };
-    m.card = Math.max(0, Math.round((m.card || 0) + sign * amt));
+    f = f || {}; const id = monthOf(k);
+    f[id] = paidCount({ income: [], card: 0, ...(f[id] || {}) }, x, sign > 0);
     return f; } }];
   if (as === 'income') return [{ key: '_finance', what: `money text ${sign > 0 ? '+' : '−'}income ${k}`, fn: f => {
     f = f || {}; const id = monthOf(incomeMonth(k)); const m = f[id] = { income: [], card: 0, ...(f[id] || {}) };
     m.income = [...(m.income || [])];
-    if (sign > 0) m.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
+    if (sign > 0) Object.values(f).some(mf => mf && (mf.income || []).some(i => i.sms === x.id)) || m.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
     else Object.values(f).forEach(mf => { if (mf && Array.isArray(mf.income)) mf.income = mf.income.filter(i => i.sms !== x.id); });   // wherever it was moved
     return f; } }];
   return [];

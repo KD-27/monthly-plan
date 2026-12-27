@@ -2452,7 +2452,12 @@ function spendDays(id){
 const dateOfKeyF = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m-1, d); };
 function finPeek(id){
   const f = (DB[FIN_KEY] || {})[id] || {};
-  return { income: Array.isArray(f.income) ? f.income : [], card: f.card || 0 };
+  // the card: what I typed as due, what bank texts say was paid. One bill — so the larger, never the two added
+  // (worked out only when asked for: most callers want the income)
+  const old = () => Math.min(f.card || 0, smsAll().reduce((a, x) => a + (x.as === 'card' && isOldText(x) && String(x.date).slice(0, 7) === id ? Math.round(smsTotal(x)) : 0), 0));
+  return { income: Array.isArray(f.income) ? f.income : [],
+           get old(){ return old(); }, get due(){ return (f.card || 0) - old(); }, get paid(){ return old() + sumOf(f.paid); },
+           get card(){ return Math.max(this.due, this.paid); } };
 }
 function finMonth(id){
   DB[FIN_KEY] = DB[FIN_KEY] || {};
@@ -2511,20 +2516,41 @@ function smsTitle(x){
   const word = { spend:'Spent', credit:'Money in', transfer:'Money out', unknown:'Bank text', foreign:'Paid abroad', own:'Own money' }[x.kind] || 'Bank text';
   return (how ? how + ' · ' : word + (x.place ? ' · ' : '')) + (x.place || '') + (x.paid ? ` (${x.paid})` : '');
 }
-function smsEffect(x, as, sign){
+/* What bank texts add up to, kept by text — so one can't be lost, or counted twice.
+   A day's `tx` is { text id: LKR } (a refund is negative) and is part of e.money; what I typed is the rest
+   (dayHand). A month's `paid` is the same for card payments, beside the bill I typed (`card`).
+   A text counted this way carries led:1. Older ones (before 27 Dec 2026) are inside money / card with no
+   entry of their own, and move over when they are answered again. Same steps as dayCount() and
+   paidCount() in instinct-bridge/src/money-texts.js — change both together. */
+const txAmt = x => Math.round(smsTotal(x)) * (x.kind === 'reversal' ? -1 : 1);
+const sumOf = o => Object.values(o || {}).reduce((a, v) => a + v, 0);
+const isOldText = x => !x.led && x.status === 'logged' && !x.reversed;
+/** The part of the day's money that came from bank texts, and the part typed in (negative: typed lower than the texts). */
+const dayFromTexts = k => sumOf((DB[k] || {}).tx) + smsAll().reduce((a, x) => a + (x.date === k && x.as === 'daily' && isOldText(x) ? txAmt(x) : 0), 0);
+function dayCount(e, x, on){
+  const had = e.tx && x.id in e.tx, was = had ? e.tx[x.id] : 0;
+  if (on){ const a = txAmt(x); e.tx = e.tx || {}; e.tx[x.id] = a; e.money = Math.round((e.money || 0) + a - was); }
+  else if (had){ delete e.tx[x.id]; if (!Object.keys(e.tx).length) delete e.tx; e.money = Math.round((e.money || 0) - was); }
+  else if (!x.led) e.money = Math.max(0, Math.round((e.money || 0) - txAmt(x)));
+}
+function paidCount(f, x, on){
+  if (on) (f.paid = f.paid || {})[x.id] = Math.round(smsTotal(x));
+  else if (f.paid && x.id in f.paid){ delete f.paid[x.id]; if (!Object.keys(f.paid).length) delete f.paid; }
+  else if (!x.led) f.card = Math.max(0, Math.round((f.card || 0) - smsTotal(x)));
+}
+function smsEffect(x, as, on){
   const amt = smsTotal(x), k = x.date;
-  if (x.kind === 'reversal' && as === 'daily') sign = -sign;          // a refund taken off spending
-  if (as === 'daily'){ const e = entry(k); e.money = Math.max(0, Math.round((e.money || 0) + sign * amt)); }
+  if (as === 'daily') dayCount(entry(k), x, on);
   else if (as === 'big'){
-    const e = entry(k);
-    if (sign > 0) e.big.push({ amt: Math.round(amt), note: smsTitle(x).slice(0, 40), sms: x.id });
-    else { const i = e.big.findIndex(b => b.sms === x.id); if (i >= 0) e.big.splice(i, 1); }
-  } else if (as === 'card'){
-    const f = finMonth(k.slice(0, 7)); f.card = Math.max(0, Math.round((f.card || 0) + sign * amt));
-  } else if (as === 'income'){
-    const f = finMonth(incomeMonth(k));
-    if (sign > 0) f.income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
-    else Object.values(DB[FIN_KEY] || {}).forEach(mf => { if (Array.isArray(mf.income)) mf.income = mf.income.filter(i => i.sms !== x.id); });   // wherever it was moved
+    const e = entry(k), i = e.big.findIndex(b => b.sms === x.id);
+    if (on && i < 0) e.big.push({ amt: Math.round(amt), note: smsTitle(x).slice(0, 40), sms: x.id });
+    else if (!on && i >= 0) e.big.splice(i, 1);
+  } else if (as === 'card') paidCount(finMonth(k.slice(0, 7)), x, on);
+  else if (as === 'income'){
+    const all = Object.values(DB[FIN_KEY] || {});
+    if (!on) all.forEach(mf => { if (Array.isArray(mf.income)) mf.income = mf.income.filter(i => i.sms !== x.id); });   // wherever it was moved
+    else if (!all.some(mf => (mf.income || []).some(i => i.sms === x.id)))
+      finMonth(incomeMonth(k)).income.push({ date: k, amt: Math.round(amt), note: (x.place || 'From a bank text').slice(0, 40), sms: x.id });
   }
 }
 /** Count text `id` as daily (an expense) | income | card (a card payment) | none. */
@@ -2532,14 +2558,36 @@ function smsAnswer(id, as, lkr){
   const x = smsAll().find(t => t.id === id); if (!x) return;
   const was = x.status === 'logged' ? x.as : null;
   if (was === as) return;
-  if (was) smsEffect(x, was, -1);
+  if (x.currency && as !== 'none' && !(lkr > 0)) return;
+  if (was) smsEffect(x, was, false);
   if (x.currency && as !== 'none'){                    // paid in another currency: count what it cost in LKR
-    if (!(lkr > 0)) return;
     x.paid = `${x.amount} ${x.currency}`; x.amount = Math.round(lkr * 100) / 100; delete x.currency;
   }
-  smsEffect(x, as, 1);
-  x.status = 'logged'; x.as = as;
+  x.status = 'logged'; x.as = as; x.led = 1;
+  smsEffect(x, as, true);
   save();
+}
+/** Make every day and month agree with its texts. Safe to run any time: it only sets what the texts say, by id,
+    so a day that lost a text gets it back and one counted already isn't counted again. */
+function moneyCheck(){
+  let fixed = 0;
+  for (const x of smsAll()){
+    if (!x.led || !x.date) continue;
+    const as = x.status === 'logged' && !x.reversed ? x.as : null, e = DB[x.date], f = (DB[FIN_KEY] || {})[x.date.slice(0, 7)];
+    if (((e && e.tx && e.tx[x.id]) ?? null) !== (as === 'daily' ? txAmt(x) : null)){ dayCount(entry(x.date), x, as === 'daily'); fixed++; }
+    if (((f && f.paid && f.paid[x.id]) ?? null) !== (as === 'card' ? Math.round(smsTotal(x)) : null)){ paidCount(finMonth(x.date.slice(0, 7)), x, as === 'card'); fixed++; }
+  }
+  return fixed;
+}
+let moneyTimer = 0;
+/** A few seconds after something came in (a text and its day arrive one after the other), and only when up to date. */
+function moneyCheckSoon(){
+  clearTimeout(moneyTimer);
+  moneyTimer = setTimeout(() => {
+    if (CLOUD.state === 'syncing') return moneyCheckSoon();
+    if (CLOUD.user && CLOUD.state !== 'synced') return;
+    if (moneyCheck()){ save(); cloudRedraw([SMS_KEY, FIN_KEY, key(today())]); }
+  }, 4000);
 }
 
 /* Spending categories. A bank text counted as an expense gets one by the shop's name when it's
@@ -2579,7 +2627,6 @@ const planCat = x => { const p = planOf(x); if (!p) return null;
 const smsCat = x => x.cat || smsAutoCat(x) || planCat(x);
 /** Counted as spending (refunds taken off): what the month's categories add up. */
 const smsSpends = x => x.status === 'logged' && x.as === 'daily' && !x.reversed;
-const smsSpent = x => smsTotal(x) * (x.kind === 'reversal' ? -1 : 1);
 /* Card statement lines: the card's own spending, which the bank never texts — pasted or typed in
    from the monthly statement, kept under _finance[month].cardLines as
    { id, date, place (the statement's words), amount (a credit is negative), cat?, note? }.
@@ -2593,21 +2640,29 @@ const spendItem = id => smsAll().find(t => t.id === id) || cardLinesAll().find(t
 /** Statement text → lines to keep and lines left out, with why. Reads "dd/mm/yyyy [dd/mm/yyyy] words amount [CR]"
     (CR before or after the amount). Payments to the card are left out (my own money); a purchase turned into
     instalments and its conversion credit cancel, its monthly "Instalment Principle" counting instead,
-    named after the card's plan with that monthly amount. */
-function readCardStatement(text, plans = []){
-  const keep = [], out = [];
+    named after the card's plan with that monthly amount. `had`: the lines already in. `unread`: lines with a
+    date and an amount that it couldn't make out. */
+function readCardStatement(text, plans = [], had = []){
+  const keep = [], out = [], unread = [];
   const re = /(\d{2})\/(\d{2})\/(\d{4})\s+(?:(\d{2})\/(\d{2})\/(\d{4})\s+)?(.+?)\s+(CR\s+)?([\d,]+\.\d{2})(\s*CR)?\s*$/i;
   for (const raw of String(text || '').split(/\r?\n/)){
-    const m = raw.trim().match(re); if (!m) continue;
+    const m = raw.trim().match(re);
+    if (!m){ if (/\d\.\d{2}(?!\d)/.test(raw) && /^\D{0,3}\d{1,2}[\/.\- ]+(\d{1,2}|[a-z]{3,9})\b/i.test(raw)) unread.push(raw.trim()); continue; }
     const date = m[4] ? `${m[6]}-${m[5]}-${m[4]}` : `${m[3]}-${m[2]}-${m[1]}`;     // the transaction date when given
     const place = m[7].replace(/\s+/g, ' ').trim().slice(0, 60), amt = Number(m[9].replace(/,/g, ''));
     const credit = !!(m[8] || m[10]);
-    if (credit && /^payment\b/i.test(place)){ out.push({ place, amt, why: 'a payment to the card' }); continue; }
+    if (credit && /\b(payment|paymt|pymt|pmt|autopay)\b|thank you/i.test(place) && !/refund|revers/i.test(place)){ out.push({ place, amt, why: 'a payment to the card' }); continue; }
     keep.push({ date, place, amount: credit ? -amt : amt });
   }
   // instalment conversions: the credit and the purchase it converts drop out together
   for (const c of keep.filter(x => x.amount < 0 && /conv.*inst/i.test(x.place))){
     const buy = keep.find(x => x.amount === -c.amount && !x.gone && !/instal?ment/i.test(x.place));
+    const before = !buy && had.find(x => x.amount === -c.amount && x.date <= c.date && !/instal?ment/i.test(x.place));
+    if (before){                                       // bought on an earlier statement and counted there: this takes it off, so only the instalments count
+      c.note = `Now in instalments · ${before.note || before.place}`.slice(0, 60);
+      const cat = smsCat(before); if (cat) c.cat = cat;
+      continue;
+    }
     c.gone = true; out.push({ place: c.place, amt: -c.amount, why: 'turned into instalments' });
     if (buy){ buy.gone = true; out.push({ place: buy.place, amt: buy.amount, why: 'paid in instalments instead' }); }
   }
@@ -2616,14 +2671,17 @@ function readCardStatement(text, plans = []){
     const plan = im && plans.find(pl => Math.abs(pl.monthly - x.amount) < 0.02);
     if (im) x.note = `Instalment ${im[1]}/${im[2]}${plan ? ' · ' + plan.note : ''}`;
   }
-  return { keep: keep.filter(x => !x.gone), out };
+  return { keep: keep.filter(x => !x.gone), out, unread };
 }
-function addCardLines(lines){
+/** Add statement lines. The same statement pasted twice adds nothing, but two equal lines on it (two bus fares)
+    are two payments. `typed`: added by hand, so always a new one. */
+function addCardLines(lines, typed){
   let added = 0;
-  for (const x of lines){
+  const same = (a, b) => a.date === b.date && a.place === b.place && a.amount === b.amount, before = cardLinesAll();
+  for (const [n, x] of lines.entries()){
+    if (!typed && lines.slice(0, n + 1).filter(y => same(x, y)).length <= before.filter(y => same(x, y)).length) continue;   // in already
     const list = finMonth(x.date.slice(0, 7)), cl = list.cardLines = Array.isArray(list.cardLines) ? list.cardLines : [];
-    if (cl.some(y => y.date === x.date && y.place === x.place && y.amount === x.amount)) continue;   // pasted twice
-    cl.push({ id: 'cl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: x.date, place: x.place, amount: x.amount, ...(x.note ? { note: x.note } : {}) });
+    cl.push({ id: 'cl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: x.date, place: x.place, amount: x.amount, ...(x.note ? { note: x.note } : {}), ...(x.cat ? { cat: x.cat } : {}) });
     added++;
   }
   if (added) save();
@@ -2688,29 +2746,37 @@ function bankBalance(){
 /** The month 'YYYY-MM' by category: [{id, label, v, color, n}] largest first, plus untagged and typed-in;
     withCard adds the card statement's lines (the Spending tab — not the Statement, which counts the bill). */
 function spendByCat(id, withCard = false){
-  const by = {}, untagged = { v: 0, n: 0 }, cash = { v: 0, n: 0 };
-  let fromTexts = 0;
-  const add = (v, c) => { if (c){ by[c] = by[c] || { v: 0, n: 0 }; by[c].v += v; by[c].n++; } else { untagged.v += v; untagged.n++; } };
-  for (const x of smsAll()){
-    if (!smsSpends(x) || !x.date || spendMonthOf(x.date) !== id) continue;
-    const v = smsSpent(x);
+  const by = {}, untagged = { v: 0, n: 0 }, cash = { v: 0, n: 0 }, days = spendDays(id), texts = new Map(smsAll().map(x => [x.id, x]));
+  let month = 0, fromTexts = 0, cards = 0;
+  const add = (v, c) => { const b = CAT_LABEL[c] ? (by[c] = by[c] || { v: 0, n: 0 }) : c === 'cash' ? cash : untagged; b.v += v; b.n++; };
+  const count = (x, v) => {
     fromTexts += v;
-    if (isSplit(x)){
-      for (const q of x.split) add(q.amt, q.cat);
-      if (x.fee) add(x.fee, 'other');
-      const l = cashLeft(x); if (l > 0){ cash.v += l; cash.n++; }
-    } else add(v, smsCat(x));
+    if (!isSplit(x)) return add(v, smsCat(x));
+    for (const q of x.split) add(q.amt, q.cat);
+    if (x.fee) add(x.fee, 'other');
+    const l = cashLeft(x); if (l > 0) add(l, 'cash');
+  };
+  for (const k of days){
+    const e = DB[k]; if (!e) continue;
+    month += e.money || 0;
+    for (const [t, v] of Object.entries(e.tx || {})){
+      if (texts.has(t)){ count(texts.get(t), v); continue; }
+      const c = (e.tc || {})[t];                       // the text itself is no longer kept: the day has its category
+      fromTexts += v;
+      if (isMap(c)) Object.entries(c).forEach(([q, a]) => add(a, q)); else add(v, c);
+    }
   }
-  if (withCard) for (const x of cardLinesIn(id)) add(x.amount, smsCat(x));
-  let month = 0;
-  for (const k of spendDays(id)) month += (DB[k] && DB[k].money) || 0;
-  const rows = SPEND_CATS.filter(c => by[c.id] && by[c.id].v > 0).map(c => ({ id: c.id, label: c.label, v: by[c.id].v, n: by[c.id].n, color: CAT_COLOR[c.id] }));
-  if (untagged.v > 0) rows.push({ id: 'none', label: 'Not tagged yet', v: untagged.v, n: untagged.n, cls: 'sw-none' });
+  const inMonth = new Set(days);
+  for (const x of texts.values()) if (smsSpends(x) && isOldText(x) && inMonth.has(x.date)) count(x, txAmt(x));
+  if (withCard) for (const x of cardLinesIn(id)){ cards += x.amount; add(x.amount, smsCat(x)); }
+  // more given back than spent makes a row negative: it is taken off, not left out
+  const rows = SPEND_CATS.filter(c => by[c.id] && Math.round(by[c.id].v)).map(c => ({ id: c.id, label: c.label, v: by[c.id].v, n: by[c.id].n, color: CAT_COLOR[c.id] }));
+  if (Math.round(untagged.v)) rows.push({ id: 'none', label: 'Not tagged yet', v: untagged.v, n: untagged.n, cls: 'sw-none' });
   if (cash.v > 0) rows.push({ id: 'cash', label: 'Cash not yet split', v: cash.v, n: cash.n, cls: 'sw-cash' });
   const hand = Math.round(month - fromTexts);
-  if (hand > 0) rows.push({ id: 'hand', label: 'Typed in by hand', v: hand, n: 0, cls: 'sw-hand' });
-  const total = rows.reduce((a, r) => a + r.v, 0);
-  return { rows, total, bar: rows.slice(), ranked: rows.slice().sort((a, b) => b.v - a.v) };
+  if (hand) rows.push({ id: 'hand', label: hand > 0 ? 'Typed in by hand' : 'Taken off by hand', v: hand, n: 0, cls: 'sw-hand' });
+  return { rows, total: month + cards, plus: rows.reduce((a, r) => a + Math.max(0, r.v), 0),
+           bar: rows.filter(r => r.v > 0), ranked: rows.slice().sort((a, b) => b.v - a.v) };
 }
 
 /* Weight: one weigh-in a week — Monday morning, before food, on the same
@@ -2947,8 +3013,8 @@ function merge3(b, m, c, at){
   if (sameJson(m, b)) return c;
   const f = at[at.length - 1], day = isDayKey(at[0]) && at.length === 2;
   // before "both the same": 250 ml added on each device is 500 ml
-  if (typeof m === 'number' && typeof c === 'number' && ((day && (f === 'money' || f === 'water')) || (at[0] === '_finance' && f === 'card')))
-    return Math.max(0, Math.round((c + m - (b || 0)) * 100) / 100);
+  if (typeof m === 'number' && typeof c === 'number' && day && (f === 'money' || f === 'water'))
+    return Math.max(f === 'water' ? 0 : -Infinity, Math.round((c + m - (b || 0)) * 100) / 100);
   if (m === undefined) return c;                       // removed here but changed there: keep it
   if (c === undefined) return m;
   if (isMap(m) && isMap(c)){
@@ -2956,6 +3022,11 @@ function merge3(b, m, c, at){
     for (const k of new Set([...Object.keys(c), ...Object.keys(m)])){
       const v = merge3(B[k], m[k], c[k], [...at, k]);
       if (v !== undefined) out[k] = v;
+    }
+    // money is what was typed plus what the texts add: the typed parts add up, the texts go by id
+    if (at.length === 1 && isDayKey(at[0]) && [B, m, c].some(e => e.tx)){
+      const hand = e => (e.money || 0) - sumOf(e.tx);
+      out.money = Math.round(hand(c) + hand(m) - hand(B) + sumOf(out.tx));
     }
     return out;
   }
@@ -3097,6 +3168,7 @@ function cloudTake(keys){
     dbAdopt(k, v); got.push(k);
   });
   if (got.length){ save(); cloudRedraw(got); } else cloudNote();
+  if (got.some(k => k === SMS_KEY || k === FIN_KEY || isDayKey(k))) moneyCheckSoon();
 }
 
 /** Sign-in on this device: bring the cloud's copy in. The cloud wins, except for what this device
@@ -3120,6 +3192,7 @@ function cloudMerge(returning){
   try { localStorage.setItem(CLOUD_UID, CLOUD.user.uid); } catch {}
   save();                                            // the merge goes to disk, and what only we had goes up
   if (got.length) cloudRedraw(got);
+  moneyCheckSoon();
   if (first && Object.keys(DB).length) toast('Your log is in the cloud now');
 }
 
@@ -3423,7 +3496,7 @@ function scoreDay(k){
 function hasAnyData(k){
   const e = peek(k); if (!e) return false;
   return Object.values(e.checks||{}).some(Boolean) || (e.water||0) > 0 || e.sleep !== null
-      || (e.money||0) > 0 || (e.big && e.big.length > 0) || e.weight != null || isGymDay(e);
+      || !!e.money || (e.big && e.big.length > 0) || e.weight != null || isGymDay(e);
 }
 
 /* ---- gym weeks -------------------------------------------------------------
@@ -4014,8 +4087,8 @@ function renderIncome(){
       <h4>Credit card</h4>
       <div class="fin-card"><span>LKR</span>
         <input class="money-input" id="finCard" type="number" min="0" step="100" placeholder="0" inputmode="numeric"
-               value="${f.card || ''}" aria-label="Credit card payment due this month" /></div>
-      <div class="isub">What has to be paid on the card in ${MONTHS[m]}.</div>
+               value="${f.due || ''}" aria-label="Credit card payment due this month" /></div>
+      <div class="isub">What has to be paid on the card in ${MONTHS[m]}.<span id="finPaid"></span></div>
     </div>`;
 
   const dateIn = pane.querySelector('#finDate'), amtIn = pane.querySelector('#finAmt');
@@ -4063,10 +4136,15 @@ function renderIncome(){
     });
   });
 
+  const paidNote = () => {
+    const { due, paid } = finPeek(id);
+    pane.querySelector('#finPaid').innerHTML = !paid ? '' : ` <b>${LKR(paid)}</b> paid so far, from your bank texts${!due ? '' : paid >= due ? ' — all of it' : ` · <b>${LKR(due - paid)}</b> to go`}.`;
+  };
+  paidNote();
   pane.querySelector('#finCard').addEventListener('input', ev=>{
     const raw = ev.target.value.trim();
-    finMonth(id).card = raw === '' ? 0 : Math.max(0, Math.round(Number(raw)) || 0);
-    save();
+    finMonth(id).card = f.old + (raw === '' ? 0 : Math.max(0, Math.round(Number(raw)) || 0));   // f.old: payments counted before 27 Dec 2026
+    save(); paidNote();
   });
 }
 
@@ -4193,20 +4271,20 @@ function renderTexts(){
   }).join('');
 
   const sp = spendByCat(id, true);
-  const pct = v => sp.total ? Math.round(v / sp.total * 100) : 0;
+  const pct = v => sp.plus && v > 0 ? Math.round(v / sp.plus * 100) : 0;
   const swatch = c => c.color ? `class="cat-sw" style="background:${c.color}"` : `class="cat-sw ${c.cls}"`;
   const bb = bankBalance();
   const balRow = bb ? `<div class="cat-total bank-bal"><span>In the account ··${bb.acct}<em>as of ${day(bb.at.slice(0, 10))}${bb.at.length > 10 ? ' ' + bb.at.slice(11, 16) : ''}</em></span><b>${LKR(bb.bal)}</b></div>` : '';
-  const where = sp.total ? `
+  const where = sp.rows.length ? `
     <div class="ibox">
       ${balRow}
-      <div class="cat-total"><span>Spent in ${monName}</span><b>${LKR(sp.total)}</b></div>
-      <div class="cat-bar" role="img" aria-label="${sp.ranked.map(c => `${c.label} ${pct(c.v)}%`).join(', ')}">${sp.bar.map(c =>
+      <div class="cat-total"><span>Spent in ${monName}</span><b>${sp.total < 0 ? '− ' : ''}${LKR(Math.abs(sp.total))}</b></div>
+      <div class="cat-bar" role="img" aria-label="${sp.bar.map(c => `${c.label} ${pct(c.v)}%`).join(', ')}">${sp.bar.map(c =>
         `<i ${c.color ? `style="flex:${c.v};background:${c.color}"` : `class="${c.cls}" style="flex:${c.v}"`} title="${c.label} · ${LKR(c.v)} · ${pct(c.v)}%"></i>`).join('')}</div>
       <div class="cat-rows">${sp.ranked.map(c => `
         <div class="cat-row"><span ${swatch(c)}></span>
           <span class="nm">${c.label}${c.n ? `<em>${c.n} payment${c.n === 1 ? '' : 's'}</em>` : ''}</span>
-          <b>${LKR(c.v)}</b><span class="pc">${pct(c.v)}%</span></div>`).join('')}</div>
+          <b>${c.v < 0 ? '− ' : ''}${LKR(Math.abs(c.v))}</b><span class="pc">${c.v < 0 ? '' : pct(c.v) + '%'}</span></div>`).join('')}</div>
     </div>` : '';
   const cardRow = (x, extra = '') => `<div class="sms-top"><span class="d">${day(x.date)}</span><span class="n">${escHtml(x.note || x.place)}</span>
       <b class="${x.amount < 0 ? 'in' : ''}">${x.amount < 0 ? '+ ' : ''}${LKR(Math.abs(x.amount))}</b>${extra}</div>`;
@@ -4280,20 +4358,24 @@ function renderTexts(){
     const plans = ccPeek().flatMap(c => c.plans || []);
     pane.querySelector('.cl-paste').addEventListener('click', ev => ev.stopPropagation());
     clRead.addEventListener('click', () => {
-      const r = readCardStatement(pane.querySelector('#clText').value, plans);
-      if (!r.keep.length && !r.out.length){ pane.querySelector('#clMsg').textContent = 'No lines with a date and an amount found.'; return; }
+      const r = readCardStatement(pane.querySelector('#clText').value, plans, cardLinesAll());
+      if (!r.keep.length && !r.out.length && !r.unread.length){ pane.querySelector('#clMsg').textContent = 'No lines with a date and an amount found.'; return; }
       const n = addCardLines(r.keep);
       const months = [...new Set(r.keep.map(x => MONTHS[Number(x.date.slice(5, 7)) - 1].slice(0, 3)))].join(', ');
       const already = r.keep.length - n;
       toast(`Added ${n} card line${n === 1 ? '' : 's'}${months ? ' (' + months + ')' : ''}${already ? ` · ${already} already in` : ''}${r.out.length ? ` · left out ${r.out.length}: ${r.out.map(o => o.why).join(', ')}` : ''}`);
       renderTexts();
+      if (r.unread.length){                            // never dropped in silence: they stay in the box
+        const box = document.getElementById('clText'); box.closest('details').open = true; box.value = r.unread.join('\n');
+        document.getElementById('clMsg').textContent = `Couldn’t read ${r.unread.length === 1 ? 'this line' : `these ${r.unread.length} lines`} — add ${r.unread.length === 1 ? 'it' : 'them'} below by hand.`;
+      }
     });
     pane.querySelector('#clAdd').addEventListener('click', () => {
       const date = pane.querySelector('#clDate').value, place = pane.querySelector('#clPlace').value.trim(), amt = Number(pane.querySelector('#clAmt').value);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)){ pane.querySelector('#clDate').focus(); return; }
       if (!place){ pane.querySelector('#clPlace').focus(); return; }
       if (!amt){ pane.querySelector('#clAmt').focus(); return; }
-      addCardLines([{ date, place: place.slice(0, 60), amount: Math.round(amt * 100) / 100 }]);
+      addCardLines([{ date, place: place.slice(0, 60), amount: Math.round(amt * 100) / 100 }], true);
       renderTexts();
     });
   }
@@ -4504,7 +4586,9 @@ function renderDeposits(editing = null){
     if (!amt){ amtIn.focus(); return; }
     const was = editIndex !== null ? fdPeek()[editIndex] : null;
     const asOfIn = /^\d{4}-\d{2}-\d{2}$/.test($('fdAsOf').value) && $('fdAsOf').value <= key(today()) ? $('fdAsOf').value : null;
-    const x = { bank, amt, asOf: asOfIn || (was && was.amt === amt && was.asOf ? was.asOf : key(today())) };
+    // a new balance with the old date left in the form is today's: else the growth since then counts twice
+    const stale = was && was.amt !== amt && asOfIn === was.asOf;
+    const x = { bank, amt, asOf: (!stale && asOfIn) || (was && was.amt === amt && was.asOf ? was.asOf : key(today())) };
     const taxPct = num('fdTax', 2); if (taxPct && taxPct < 100) x.tax = taxPct;
     const rate = num('fdRate', 2), months = num('fdMonths'), end = num('fdEnd', 2), lienAmt = num('fdLien', 2);
     const matures = /^\d{4}-\d{2}-\d{2}$/.test($('fdMatures').value) ? $('fdMatures').value : null;
@@ -4579,7 +4663,7 @@ function renderStatement(){
         data-tip="${p.label} · ${LKR(p.v)} · ${pct(p.v)}%"></i>`).join('');
   const legend = parts.map(p=>`
     <div><span class="fin-sw" style="background:${FIN_COLORS[p.id]}"></span>
-      <span class="nm">${p.label}</span><b>${LKR(p.v)}</b><em>${out ? pct(p.v) + '%' : '—'}</em></div>`).join('');
+      <span class="nm">${p.label}</span><b>${p.v < 0 ? '− ' : ''}${LKR(Math.abs(p.v))}</b><em>${out && p.v >= 0 ? pct(p.v) + '%' : '—'}</em></div>`).join('');
 
   // the statement itself — dated lines first, then the month-wide ones
   const lines = [
@@ -4590,8 +4674,8 @@ function renderStatement(){
   const stmt = lines.map(x=>`
       <div><span class="d">${x.lab || mon + ' ' + x.d}</span><span class="n">${escHtml(x.n)}</span>
         <span class="a ${x.in ? 'in' : ''}">${x.in ? '+' : '−'} ${LKR(x.a)}</span></div>`).join('')
-    + (r.total ? spendByCat(id).ranked.map(c => `<div><span class="d">${mon}</span><span class="n">${c.label}${c.id === 'hand' ? '' : ` · ${c.n}`}</span>
-        <span class="a">− ${LKR(c.v)}</span></div>`).join('') : '')
+    + (r.days ? spendByCat(id).ranked.map(c => `<div><span class="d">${mon}</span><span class="n">${c.label}${c.id === 'hand' ? '' : ` · ${c.n}`}</span>
+        <span class="a ${c.v < 0 ? 'in' : ''}">${c.v < 0 ? '+' : '−'} ${LKR(Math.abs(c.v))}</span></div>`).join('') : '')
     + (f.card ? `<div><span class="d">${mon}</span><span class="n">Credit card</span>
         <span class="a">− ${LKR(f.card)}</span></div>` : '');
 
@@ -8198,10 +8282,13 @@ document.addEventListener('keydown', e=>{ if (e.key === 'Escape' && sheet.classL
 document.getElementById('btnReset').addEventListener('click', ()=>{
   if (!openDate) return;
   const k = key(openDate);
-  const note = peek(k) && peek(k).note;      // clearing the ticks never wipes what was written
-  DB[k] = blankDay();
+  const { note, tx, tc } = peek(k) || {}, texts = dayFromTexts(k);   // clearing the ticks never wipes what was written,
+  DB[k] = blankDay();                                               // nor what the bank says was spent
   if (note) DB[k].note = note;
-  save(); renderSheetBody(k); updateScoreBar(k); toast('Day cleared');
+  if (tx) DB[k].tx = tx;
+  if (tc) DB[k].tc = tc;
+  DB[k].money = texts;
+  save(); renderSheetBody(k); updateScoreBar(k); toast(texts ? 'Day cleared — spending from bank texts stays' : 'Day cleared');
 });
 
 function renderSheetBody(k){
@@ -8472,13 +8559,15 @@ function moneyEl(t, e, k, delay){
   function paint(){
     const v = e.money || 0;
     if (document.activeElement !== inp) inp.value = v === 0 ? '' : v;
+    const texts = dayFromTexts(k);
+    inp.title = texts ? `${LKR(texts)} from bank texts${v !== texts ? `, ${LKR(v - texts)} typed in` : ''}` : '';
     const over = v > MONEY_BUDGET;
     // LKR is already stated next to the input — repeating it here costs the row width
     vs.textContent = v === 0 ? ''
       : Math.abs(v - MONEY_BUDGET).toLocaleString('en-US') + (over ? ' over' : ' left');
     vs.className = 'money-vs ' + (v === 0 ? '' : over ? 'over' : 'under');
     // budget mark sits at 60% so overspend still has room to show
-    bar.style.width = Math.min(100, v / MONEY_BUDGET * 60) + '%';
+    bar.style.width = Math.max(0, Math.min(100, v / MONEY_BUDGET * 60)) + '%';
     bar.style.background = over ? 'var(--bad)' : 'var(--mid)';
     const on = openDate || today();
     foot.innerHTML = `<b>${LKR(monthSpend(on))}</b> in ${MONTHS[Number(spendMonthOf(key(on)).slice(5,7)) - 1].slice(0,3)}`;
@@ -8963,7 +9052,7 @@ function monthMoney(y, m){
     const own = k.slice(0, 7) === id, d = own ? Number(k.slice(8)) : 0;
     const lab = own ? null : `${MONTHS[Number(k.slice(5,7)) - 1].slice(0,3)} ${Number(k.slice(8))}`;
     const v = e.money || 0;
-    if (v){ r.total += v; r.days++; r.max = Math.max(r.max, v); r.bars.push({ d, v, slot: i + 1, lab }); }
+    if (v){ r.total += v; r.days++; r.max = Math.max(r.max, v); if (v > 0) r.bars.push({ d, v, slot: i + 1, lab }); }   // below zero: more given back than spent
     (e.big || []).forEach(b => { r.bigTotal += b.amt; r.bigItems.push({ d, lab, amt:b.amt, note:b.note }); });
   });
   return r;
@@ -9231,7 +9320,7 @@ function parseCSV(text){
     const jn = head.indexOf('money_lkr');
     if (jn >= 0 && (cells[jn]||'').trim() !== ''){
       const v = Number(cells[jn]);
-      if (isFinite(v)) e.money = Math.max(0, Math.round(v));
+      if (isFinite(v)) e.money = Math.round(v);
     }
     const jbi = head.indexOf('big_items');
     if (jbi >= 0 && (cells[jbi]||'').trim() !== ''){
@@ -9387,7 +9476,8 @@ function importCSV(){
         if (!n) throw new Error('no rows');
         // the CSV is days only — carry over income, card and deposits
         Object.keys(DB).filter(k => !isDayKey(k)).forEach(k => { next[k] = DB[k]; });
-        DB = next; save();
+        Object.keys(next).forEach(k => { if (isDayKey(k) && DB[k]) ['tx', 'tc'].forEach(f => { if (DB[k][f]) next[k][f] = DB[k][f]; }); });   // which texts the money includes
+        DB = next; save(); moneyCheckSoon();
         renderCalendar(); renderAnalytics();
         toast(`Restored ${n} day${n===1?'':'s'} from CSV`);
       } catch { toast('That CSV could not be read'); }

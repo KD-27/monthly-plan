@@ -27,7 +27,7 @@
 import { handleMcp } from './mcp.js';
 import { HEALTH_KEY, healthReady, connectLink, healthCallback, syncHealth, healthView } from './health.js';
 import { syncDetail, detailDay } from './health-detail.js';
-import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, reversedBy, otherHalf, ANSWERS,
+import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, keepDropped, textView, reversedBy, otherHalf, ANSWERS,
          SPEND_CATS, CAT_LABEL, readCat, catOf, catView, spends, isCash, cashLeft, needsTag, splitAdd } from './money-texts.js';
 
 /* ---- the app's fixed rules (index.html → CONFIG / SCORING) ---- */
@@ -455,7 +455,7 @@ const ROUTES = {
       if (b.water_ml != null){ e.water = Math.round(num(b.water_ml, 'water_ml', 0, 15000)); said.push(`water ${e.water} ml`); }
       if (b.sleep_hours != null){ e.sleep = Math.round(num(b.sleep_hours, 'sleep_hours', 0, 24) * 4) / 4; said.push(`sleep ${e.sleep} h`); }
       if (b.weight_kg != null){ e.weight = Math.round(num(b.weight_kg, 'weight_kg', 30, 250) * 10) / 10; said.push(`weight ${e.weight} kg`); }
-      if (b.spent_add != null){ e.money = Math.max(0, Math.round((e.money || 0) + num(b.spent_add, 'spent_add', -1e7, 1e7))); said.push(`spent ${e.money}`); }
+      if (b.spent_add != null){ e.money = Math.round((e.money || 0) + num(b.spent_add, 'spent_add', -1e7, 1e7)); said.push(`spent ${e.money}`); }
       if (b.spent != null){ e.money = Math.round(num(b.spent, 'spent', 0, 1e7)); said.push(`spent ${e.money}`); }
       // a big purchase logged by mistake: by words from its note and/or its amount; two matches ask back
       for (const p of [].concat(b.remove_big_purchase || [])){
@@ -632,10 +632,10 @@ const ROUTES = {
       ...(r.amount != null ? { amount: r.amount } : {}), ...(r.currency ? { currency: r.currency } : {}),
       ...(r.fee ? { fee: r.fee } : {}), ...(r.place ? { place: r.place } : {}),
       ...(r.how ? { how: r.how } : {}), ...(r.why ? { why: r.why } : {}),
-      status: counts || settled ? 'logged' : r.kind === 'skip' ? 'skipped' : 'pending', ...(counts ? { as: 'daily' } : {}),
+      led: 1, status: counts || settled ? 'logged' : r.kind === 'skip' ? 'skipped' : 'pending', ...(counts ? { as: 'daily' } : {}),
       ...(settled ? { as: settled } : {}), ...(r.kind === 'own' ? { own: true } : {}),
       text: maskNumbers(fwd.text).slice(0, 400) };
-    let dup = false, undone = null;
+    let dup = false, undone = null, dropped = [];
     await change(ctx, SMS_KEY, 'money text', cur => {
       let list = cur || [];
       dup = list.some(x => x.id === id); undone = null;
@@ -645,7 +645,7 @@ const ROUTES = {
         const hit = reversedBy(list, item);
         if (hit){
           undone = hit;
-          list = list.map(x => x === hit ? { ...x, as: 'none', reversed: item.date } : x);
+          list = list.map(x => x === hit ? { ...x, as: 'none', reversed: item.date, led: 1 } : x);
           Object.assign(item, { status: 'skipped', why: `refund of the ${hit.date} payment` });
         } else Object.assign(item, { status: 'pending' }), delete item.why;
       }
@@ -653,13 +653,20 @@ const ROUTES = {
       const pair = item.status === 'pending' ? otherHalf(list, item) : null;
       if (pair){
         const own = { status: 'logged', as: 'none', own: true };
-        list = list.map(x => x === pair ? { ...x, ...own } : x);
+        list = list.map(x => x === pair ? { ...x, ...own, led: 1 } : x);
         Object.assign(item, own);
       }
-      return trimList([item, ...list]);
+      list = [item, ...list];
+      const kept = trimList(list), has = new Set(kept);
+      dropped = list.filter(x => !has.has(x));
+      return kept;
     }, { silent: true });
     if (dup) return { stored: false, why: 'already have this text' };
     if (undone) await applyAnswer(ctx, undone, undone.as, 'none');
+    if (dropped.some(x => x.status === 'logged' && x.as !== 'none')){
+      const lines = cardLinesAll((await ctx.fs.get('_finance')).value);
+      for (const step of dropped.flatMap(x => keepDropped(x, k => k.slice(0, 7), lines))) await change(ctx, step.key, step.what, step.fn, { silent: true });
+    }
     if (counts || settled === 'card'){
       try { await applyAnswer(ctx, item, null, counts ? 'daily' : 'card'); }
       catch (err){ await setText(ctx, id, x => ({ ...x, status: 'pending', as: undefined })); throw err; }
@@ -673,7 +680,7 @@ const ROUTES = {
     const waiting = list.filter(x => x.kind === 'foreign' && x.currency && x.status === 'pending');
     const bills = list.filter(x => x.status === 'skipped' && x.why === 'card bill payment' && /debited/i.test(x.text));
     for (const x of bills){
-      const next = { ...x, kind: 'cardpay', status: 'logged', as: 'card' }; delete next.why;
+      const next = { ...x, kind: 'cardpay', status: 'logged', as: 'card', led: 1 }; delete next.why;
       let still = true;
       await setText(ctx, x.id, cur => { still = cur.status === 'skipped'; return still ? next : cur; });
       if (still) await applyAnswer(ctx, next, null, 'card');
@@ -742,7 +749,7 @@ const ROUTES = {
     const x = pickText(list, b);
     const was = x.status === 'logged' ? x.as : null;
     if (was === as) return { changed: 'nothing — it already counts that way', text: textView(x) };
-    let next = { ...x, status: 'logged', as };
+    let next = { ...x, status: 'logged', as, led: 1 };
     if (x.currency && as !== 'none'){
       // paid in another currency: counting it needs what it cost in LKR
       const lkr = Number(String(b.lkr ?? '').replace(/,/g, ''));
@@ -919,7 +926,7 @@ async function convertForeign(ctx, items){
   for (const x of items){
     let rate;
     try { rate = await lkrPer(ctx, x.currency); } catch (err){ console.warn('rate', x.currency, err.message); continue; }
-    const next = { ...x, status: 'logged', as: 'daily', amount: Math.round(x.amount * rate * 100) / 100,
+    const next = { ...x, status: 'logged', as: 'daily', led: 1, amount: Math.round(x.amount * rate * 100) / 100,
                    paid: `${x.amount} ${x.currency}`, rate: Math.round(rate * 100) / 100 };
     delete next.currency;
     let still = true;

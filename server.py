@@ -25,9 +25,11 @@ import re
 import shutil
 import socket
 import socketserver
+import subprocess
 import sys
 import threading
 import time
+import uuid
 
 HOST = "127.0.0.1"
 PORT = 8731
@@ -254,6 +256,9 @@ def keep_icon_sharp():
     page offers, so it looks blurry. Windows takes any icon it is handed: this hands it icon.ico at the
     exact size the screen wants, and again whenever Chrome puts its own back. Only a window titled just
     "kERNAL" is touched (an ordinary browser tab's window ends in the browser's name).
+
+    A taskbar pin has the same trouble: Windows makes it from the program behind the window, so it would be
+    plain Chrome, logo and all. The window is told its own name, icon and start command, and a pin uses those.
     """
     if os.name != "nt":
         return
@@ -268,6 +273,52 @@ def keep_icon_sharp():
     u.LoadImageW.argtypes = [w.HINSTANCE, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT]
     u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, ctypes.POINTER(ctypes.c_size_t)]
     icons = {}
+
+    class Guid(ctypes.Structure):
+        _fields_ = [("a", w.DWORD), ("b", w.WORD), ("c", w.WORD), ("d", ctypes.c_ubyte * 8)]
+
+    class Key(ctypes.Structure):
+        _fields_ = [("set", Guid), ("id", w.DWORD)]
+
+    class Value(ctypes.Structure):          # a PROPVARIANT holding text
+        _fields_ = [("type", w.WORD), ("pad", w.WORD * 3), ("text", ctypes.c_void_p), ("rest", ctypes.c_void_p)]
+
+    def guid(s):
+        return Guid.from_buffer_copy(uuid.UUID(s).bytes_le)
+
+    ole, shell = ctypes.WinDLL("ole32"), ctypes.WinDLL("shell32")
+    ole.CoInitialize(None)
+    ole.PropVariantClear.argtypes = [ctypes.c_void_p]
+    shell.SHGetPropertyStoreForWindow.argtypes = [w.HWND, ctypes.c_void_p, ctypes.c_void_p]
+    app, store_id = guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")
+    launcher = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "pyw.exe")
+    launcher = '"%s" -3' % launcher if os.path.exists(launcher) else '"%s"' % sys.executable
+    pin = [(2, '%s "%s" --open' % (launcher, os.path.join(APPDIR, "server.py"))),       # start command
+           (3, os.path.join(APPDIR, "icon", "icon.ico") + ",0"), (4, "kERNAL"),         # icon, name
+           (5, "kERNAL.App")]           # its own place on the taskbar; last, because Windows acts on this one
+
+    def name_window(h):
+        store = ctypes.c_void_p()
+        if shell.SHGetPropertyStoreForWindow(h, ctypes.byref(store_id), ctypes.byref(store)) or not store:
+            return
+        table = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+
+        def call(n, *args):
+            kinds = [ctypes.c_void_p] * (len(args) + 1)
+            return ctypes.WINFUNCTYPE(ctypes.c_long, *kinds)(table[n])(store, *args)
+
+        try:
+            for number, text in pin:
+                key, now = Key(app, number), Value()
+                call(5, ctypes.byref(key), ctypes.byref(now))               # GetValue
+                same = now.type == 31 and ctypes.wstring_at(now.text) == text
+                ole.PropVariantClear(ctypes.byref(now))
+                if not same:
+                    buf = ctypes.create_unicode_buffer(text)
+                    call(6, ctypes.byref(key), ctypes.byref(Value(31, text=ctypes.addressof(buf))))     # SetValue
+            call(7)                     # Commit
+        finally:
+            call(2)                     # Release
 
     def icon(px):
         if not icons.get(px):           # 0 when the file was busy: tried again next time
@@ -291,6 +342,7 @@ def keep_icon_sharp():
                     mine = icon(round(base * dpi / 96))
                     if mine and ask(h, 0x7F, which, 0) != mine:
                         ask(h, 0x80, which, mine)
+                name_window(h)
         return True
 
     while True:
@@ -308,6 +360,9 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 def main():
+    if "--open" in sys.argv:            # clicked on the taskbar pin: the launcher does the rest, with no window of its own
+        subprocess.Popen(["cmd", "/c", os.path.join(APPDIR, "Monthly Plan.bat")], cwd=APPDIR, creationflags=0x08000000)
+        return 0
     try:
         srv = Server((HOST, PORT), Handler)
     except OSError:

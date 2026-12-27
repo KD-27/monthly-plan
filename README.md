@@ -174,6 +174,7 @@ The cloud copy (Firestore, one document per key — see **Phone & sync**) holds 
 - `data.backup.json` — automatic previous-copy backup, refreshed on every save.
 - `data.corrupt-<timestamp>.json` — only if `data.json` contains invalid JSON is it quarantined here, rather than silently discarded. A file that is merely *locked* for a moment (cloud sync, antivirus) is not treated as damaged: the server retries for ~2.5 s, and if it still can't open it the app says so and leaves `data.json` untouched for that session instead of overwriting it with the browser's copy.
 - A linked CSV copy (optional, e.g. on Google Drive) serves as a portable, human-readable spare. Importing an old CSV that only has a `water_bottles` column converts it at 700 ml per bottle.
+- **Private companion repo** — personal files that must never be in this public repo live in [`KD-27/kernel-body-private`](https://github.com/KD-27/kernel-body-private) (only the owner can open it). On a new laptop: sign in to GitHub, clone it to a folder outside this one and outside OneDrive, and follow its README. Never copy anything from it into here.
 
 ## Code map (for whoever changes this next)
 

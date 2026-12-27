@@ -91,7 +91,7 @@ const TOOLS = {
   get_german: ['GET', '/api/duolingo', 'German on Duolingo: streak, whether I practised today and how much XP, the last 14 days. Synced from my Duolingo profile every 5 minutes; the German task ticks itself when today\'s XP goes up.', obj({}), READ],
 
   /* ---- health (Fitbit, through Google Health) ---- */
-  get_health: ['GET', '/api/google-health', 'Sleep (with stages), resting heart rate, heart-rate variability, blood oxygen, breathing, steps, heart rate asleep and awake, skin temperature, active and sitting minutes from my Fitbit: today and the last 14 days. Synced every 5 minutes; the sleep fills in that day\'s sleep hours by itself.', obj({}), READ],
+  get_health: ['GET', '/api/google-health', 'Sleep (with stages), resting heart rate, heart-rate variability, blood oxygen, breathing, steps, heart rate asleep and awake, skin temperature, active and sitting minutes and workouts from my Fitbit: today and the last 14 days. Synced every 5 minutes; the sleep fills in that day\'s sleep hours by itself, and a gym workout of 15 minutes or more ticks today\'s "Went to gym".', obj({}), READ],
   connect_health: ['POST', '/api/google-health/connect', 'Get the link that connects (or reconnects) Google Health. Give me the link to open; it lasts one hour.', obj({}), WRITE],
 
   /* ---- safety ---- */

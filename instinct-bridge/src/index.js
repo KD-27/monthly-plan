@@ -873,7 +873,7 @@ const ROUTES = {
   /* ---- Google Health (Fitbit): health.js ---- */
   'GET /api/google-health': async ctx => ({ health: healthView((await ctx.fs.get(HEALTH_KEY)).value, ctx.today) }),
   'POST /api/google-health/sync': async ctx => syncHealth(ctx, change, blankDay, stamp),
-  'POST /api/google-health/detail': async ctx => { const d = new Date(Date.now() + ctx.offset * 60000); return syncDetail(ctx, change, stamp, detailDay(ctx.today, d.getUTCHours() * 60 + d.getUTCMinutes())); },
+  'POST /api/google-health/detail': async ctx => { const d = new Date(Date.now() + ctx.offset * 60000); return syncDetail(ctx, change, blankDay, stamp, detailDay(ctx.today, d.getUTCHours() * 60 + d.getUTCMinutes())); },
   'POST /api/google-health/connect': async ctx => {
     if (!healthReady(ctx.env)) throw new Bad('The bridge has no HEALTH_CLIENT_ID and HEALTH_CLIENT_SECRET set.', 500);
     return { open: await connectLink(ctx.env), how: 'Open this link in a browser, choose the Google account the Google Health app uses, tick every box, then press Connect. It works for one hour.' };

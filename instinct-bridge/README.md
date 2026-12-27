@@ -79,7 +79,8 @@ by hand; a past day is never changed. It only reads: the three scopes are all `.
 It reads the raw streams — heart rate, steps by the minute, sleep stages, HRV, oxygen, breathing by stage, skin temperature, zones,
 workouts — adds the numbers worked out from them to `_health.days`, and keeps the curves in `_healthraw` for 14 days. A type Google
 refuses is logged (`health detail … failed`) and the rest still come in. Heart rate is read as 5-minute means, not 2-second samples,
-so a run stays small. The file's header lists every field.
+so a run stays small. The file's header lists every field. A gym-type workout of 15 minutes or more also ticks today's
+*Went to gym* (`GYM` in the file lists the kinds), once a day.
 
 The link carries a signed state that lasts an hour, and the way back only shows a button: nothing is saved
 until it is pressed. The refresh token is kept encrypted (AES-GCM, keyed from the client secret) at

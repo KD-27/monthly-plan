@@ -17,7 +17,9 @@
         lim             where those zones start, bpm
         sed, still      minutes sitting (Google's), longest unbroken still stretch while awake and worn
         brisk, p30      minutes at 100+ steps, mean of the 30 busiest minutes
-        dist, kcal, vo2, vo2est, ex   metres, calories, fitness estimate, workouts
+        dist, kcal, vo2, vo2est       metres, calories, fitness estimate
+        ex: [{ n, type, at, min, hr, kcal, gym }]   workouts; gym: 1 for the kinds done in a gym
+        gymauto: 1                    a gym workout ticked that day's "Went to gym" (once: unticking it by hand stays)
    2. _healthraw = { days:{ day:{ hr, st, night } } } — the curves, for the last RAW_DAYS days only:
         hr     heart rate every 5 minutes from midnight (null = not worn)
         st     steps every 15 minutes from midnight
@@ -29,6 +31,11 @@
 import { HEALTH_KEY, healthReady, accessToken, ask, nights, num, shift, ymd, civil, pad } from './health.js';
 export const RAW_KEY = '_healthraw';
 const RAW_DAYS = 14, STAGE = { AWAKE: 'A', LIGHT: 'L', DEEP: 'D', REM: 'R', ASLEEP: 'L', RESTLESS: 'A' };
+/* Google names about 370 kinds. Only ones that all but need a gym tick "Went to gym": a wrong tick changes the
+   day's tasks, a missed one costs a tap. A generic "Workout", a walk or a home routine never does. */
+const GYM = new Set(('STRENGTH_TRAINING FUNCTIONAL_STRENGTH_TRAINING WEIGHTLIFTING OLYMPIC_WEIGHTLIFTING POWERLIFTING WEIGHTS FREE_WEIGHTS WEIGHT_MACHINES '
+  + 'CIRCUIT_TRAINING CROSSFIT CROSS_TRAINING TREADMILL TREADMILL_WALK ELLIPTICAL STAIRCLIMBER STATIONARY_BIKE SPINNING ROWING_MACHINE ASSAULT_BIKE SKI_ERG SLED_PUSH').split(' '));
+const GYM_MIN = 15;
 const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : undefined;
 const r1 = v => v === undefined || !isFinite(v) ? undefined : Math.round(v * 10) / 10;
 const r0 = v => v === undefined || !isFinite(v) ? undefined : Math.round(v);
@@ -97,7 +104,8 @@ export function digest({ t0, end, night, naps, hr, steps, hrv, ox }){
   return { x, raw };
 }
 
-export async function syncDetail(ctx, change, stamp, day){
+const titled = t => t ? (t[0] + t.slice(1).toLowerCase()).replace(/_/g, ' ') : '';
+export async function syncDetail(ctx, change, blankDay, stamp, day){
   if (!healthReady(ctx.env)) return { skipped: 'not set up' };
   const now = (await ctx.fs.get(HEALTH_KEY)).value;
   if (!now || !now.connected) return { skipped: 'not connected' };
@@ -141,9 +149,10 @@ export async function syncDetail(ctx, change, stamp, day){
   if (V && num(V.vo2Max)){ x.vo2 = r1(num(V.vo2Max)); x.vo2l = V.cardioFitnessLevel; x.vo2est = V.estimated ? 1 : undefined; }
   const Z = limits.map(p => p.dailyHeartRateZones).filter(Boolean).pop();
   if (Z){ const l = ['MODERATE', 'VIGOROUS', 'PEAK'].map(k => num(((Z.heartRateZones || []).find(z => z.heartRateZoneType === k) || {}).minBeatsPerMinute) || null); if (l.some(Boolean)) x.lim = l; }
-  const ex = work.map(p => p.exercise).filter(e => e && e.interval).map(e => ({ n: String(e.displayName || e.exerciseType || 'Workout').slice(0, 40), at: Math.round((Date.parse(e.interval.startTime) - t0) / 6e4),
-    min: r0(secs(e.activeDuration) / 60) ?? r0((Date.parse(e.interval.endTime) - Date.parse(e.interval.startTime)) / 6e4), hr: num(e.metricsSummary?.averageHeartRateBeatsPerMinute) })).sort((a, b) => a.at - b.at);
-  if (ex.length) x.ex = ex;
+  const ex = work.map(p => p.exercise).filter(e => e && e.interval).map(e => ({ n: String(e.displayName || titled(e.exerciseType) || 'Workout').slice(0, 40), type: e.exerciseType, at: Math.round((Date.parse(e.interval.startTime) - t0) / 6e4),
+    min: r0(secs(e.activeDuration) / 60) ?? r0((Date.parse(e.interval.endTime) - Date.parse(e.interval.startTime)) / 6e4), hr: num(e.metricsSummary?.averageHeartRateBeatsPerMinute), kcal: r0(num(e.metricsSummary?.caloriesKcal)), gym: GYM.has(e.exerciseType) ? 1 : undefined })).sort((a, b) => a.at - b.at);
+  if (ex.length) x.ex = JSON.parse(JSON.stringify(ex));
+  const noWorkouts = !ex.length && !failed.some(f => /exercise/.test(f));      // deleted in Google's app: gone here too
   for (const k in x) if (x[k] === undefined || Number.isNaN(x[k])) delete x[k];
 
   if (Object.keys(raw).length) await change(ctx, RAW_KEY, 'health curves', cur => {
@@ -151,12 +160,21 @@ export async function syncDetail(ctx, change, stamp, day){
     for (const k of Object.keys(c.days).sort().slice(0, -RAW_DAYS)) delete c.days[k];
     return c;
   }, { silent: true });
+  let gymDone = true;
   await change(ctx, HEALTH_KEY, 'health', cur => {
     if (!cur) return cur;
     cur.days = cur.days || {}; const was = JSON.stringify(cur.days[day]);
     if (Object.keys(x).length) cur.days[day] = { ...(cur.days[day] || {}), ...x };
+    if (noWorkouts && cur.days[day]) delete cur.days[day].ex;
+    gymDone = !!(cur.days[day] || {}).gymauto;
     if (JSON.stringify(cur.days[day]) !== was) cur.synced = stamp(ctx);
     return cur;
   }, { silent: true });
-  return { day, numbers: Object.keys(x), points: { hr: hr.length, steps: steps.length, hrv: hrv.length, ox: ox.length }, ...(failed.length ? { failed } : {}) };
+  // a gym workout ticks today's "Went to gym", once. Only today: a day's score locks at midnight
+  let gym = false;
+  if (day === ctx.today && !gymDone && ex.some(e => e.gym && e.min >= GYM_MIN)){
+    await change(ctx, day, 'gym from Google Health', cur => { const e = Object.assign(blankDay(), cur || {}); gym = !e.gym; if (!gym) return cur; e.gym = true; return e; }, { silent: true });
+    await change(ctx, HEALTH_KEY, 'health', cur => { if (cur && cur.days && cur.days[day]) cur.days[day].gymauto = 1; return cur; }, { silent: true });
+  }
+  return { day, ...(gym ? { gym_ticked: true } : {}), numbers: Object.keys(x), points: { hr: hr.length, steps: steps.length, hrv: hrv.length, ox: ox.length }, ...(failed.length ? { failed } : {}) };
 }

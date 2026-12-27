@@ -247,6 +247,61 @@ def adopt_legacy():
         _patiently(lambda: os.replace(old_backup, os.path.join(DATADIR, "data.backup.old-root.json")))
 
 
+def keep_icon_sharp():
+    """Give the app window its icon at full size, for the taskbar and Alt+Tab.
+
+    Chrome makes an --app window's icon from the 16-pixel tab icon and stretches it, whatever sizes the
+    page offers, so it looks blurry. Windows takes any icon it is handed: this hands it icon.ico at the
+    exact size the screen wants, and again whenever Chrome puts its own back. Only a window titled just
+    "kERNAL" is touched (an ordinary browser tab's window ends in the browser's name).
+    """
+    if os.name != "nt":
+        return
+    import ctypes
+    from ctypes import wintypes as w
+    u = ctypes.WinDLL("user32")
+    try:
+        u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))     # so Windows tells us each screen's real scale
+    except AttributeError:
+        pass
+    u.LoadImageW.restype = ctypes.c_void_p
+    u.LoadImageW.argtypes = [w.HINSTANCE, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT]
+    u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, ctypes.POINTER(ctypes.c_size_t)]
+    icons = {}
+
+    def icon(px):
+        if not icons.get(px):           # 0 when the file was busy: tried again next time
+            icons[px] = u.LoadImageW(None, os.path.join(APPDIR, "icon", "icon.ico"), 1, px, px, 0x10)
+        return icons[px]
+
+    def ask(h, msg, a, b):
+        out = ctypes.c_size_t()
+        return out.value if u.SendMessageTimeoutW(h, msg, a, b, 2, 500, ctypes.byref(out)) else None
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def each(h, _):
+        name = ctypes.create_unicode_buffer(32)
+        u.GetClassNameW(h, name, 32)
+        if name.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(h):
+            title = ctypes.create_unicode_buffer(32)
+            u.GetWindowTextW(h, title, 32)
+            if title.value == "kERNAL":
+                dpi = u.GetDpiForWindow(h) or 96
+                for which, base in ((1, 32), (0, 16)):          # the big icon, then the small one
+                    mine = icon(round(base * dpi / 96))
+                    if mine and ask(h, 0x7F, which, 0) != mine:
+                        ask(h, 0x80, which, mine)
+        return True
+
+    while True:
+        try:
+            u.EnumWindows(each, 0)
+        except Exception as err:        # a plain icon is never worth stopping for
+            print("[monthly-plan] could not set the window icon:", err)
+            return
+        time.sleep(2)
+
+
 class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = False  # so a second launch detects the first, not steals it
@@ -275,6 +330,7 @@ def main():
                 return
 
     threading.Thread(target=reaper, daemon=True).start()
+    threading.Thread(target=keep_icon_sharp, daemon=True).start()
 
     try:
         srv.serve_forever()

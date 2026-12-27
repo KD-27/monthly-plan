@@ -5,7 +5,7 @@
    a slow one) the last copy opens instead. The log isn't kept here — Firestore
    keeps that on the device and syncs it. Registered only over https, so the
    laptop's local server is never cached. */
-const CACHE = 'monthly-plan-v1';
+const CACHE = 'monthly-plan-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon/icon-192.png', './icon/icon-512.png',
                './icon/maskable-192.png', './icon/maskable-512.png', './icon/favicon-32.png'];
 

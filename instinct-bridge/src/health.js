@@ -241,6 +241,7 @@ export const healthView = (h, today) => !h ? null : ({
     return { date: k, sleep_hours: d.asleep ? hoursOf(d.asleep) : null, asleep_min: d.asleep ?? null, from: d.from ?? null, to: d.to ?? null, deep_min: d.deep ?? null, light_min: d.light ?? null, rem_min: d.rem ?? null,
       awake_min: d.awake ?? null, resting_hr: d.rhr ?? null, hrv_ms: d.hrv ?? null, blood_oxygen: d.spo2 ?? d.ox ?? null, breaths_per_min: d.breath ?? null, steps: d.steps ?? null,
       awakenings_over_5_min: d.wakes ?? null, hr_asleep: d.hrs ?? null, hr_asleep_lowest: d.hrlo ?? null, hr_awake: d.hra ?? null, skin_temp_vs_baseline_c: d.tskin ?? null,
-      active_zone_min: d.azm ?? null, brisk_min: d.brisk ?? null, sitting_min: d.sed ?? null, longest_still_min: d.still ?? null, vo2_max_estimate: d.vo2 ?? null };
+      active_zone_min: d.azm ?? null, brisk_min: d.brisk ?? null, sitting_min: d.sed ?? null, longest_still_min: d.still ?? null, vo2_max_estimate: d.vo2 ?? null,
+      workouts: (d.ex || []).map(e => `${e.n}, ${e.min} min`) };
   }),
 });

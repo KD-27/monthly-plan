@@ -124,11 +124,11 @@ export async function syncDetail(ctx, change, blankDay, stamp, day){
 
   const roll = type => ask(token, `${type}/dataPoints:dailyRollUp`, { body: { range: { start: civil(day), end: civil(next) }, windowSizeDays: 1 } }).then(ps => ps[0] || {});
   const list = (type, a = day, b = next) => ask(token, `${type}/dataPoints`, { filter: within(`${type.replace(/-/g, '_')}.date`, a, b) });
-  const asleep = type => night ? ask(token, `${type}/dataPoints`, { filter: within(`${type.replace(/-/g, '_')}.sample_time.physical_time`, rfc(night.a), rfc(night.b + 1000)) }) : [];
+  const asleep = type => night ? ask(token, `${type}/dataPoints`, { filter: within(`${type.replace(/-/g, '_')}.sample_time.physical_time`, rfc(night.a), rfc(night.b + 1000)), size: 1440 }) : [];
   // three lots, one after the other: Google allows an unverified app a few requests a second
   const [hr, steps, hrv, ox, breath] = await Promise.all([
     got('heart', ask(token, 'heart-rate/dataPoints:rollUp', { body: { range: { startTime: rfc(from), endTime: rfc(end) }, windowSize: '300s' } })),
-    got('steps', ask(token, 'steps/dataPoints:reconcile', { filter: within('steps.interval.civil_start_time', day, next) })),
+    got('steps', ask(token, 'steps/dataPoints:reconcile', { filter: within('steps.interval.civil_start_time', day, next), size: 1440 })),      // a day of minutes; unasked, Google sends 50 at a time
     got('hrv', asleep('heart-rate-variability')), got('oxygen', asleep('oxygen-saturation')), got('breathing', asleep('respiratory-rate-sleep-summary'))]);
   const [act, azm, sed, zone, dist, kcal] = await Promise.all(['active-minutes', 'active-zone-minutes', 'sedentary-period', 'time-in-heart-rate-zone', 'distance', 'total-calories'].map(t => got(t, roll(t), {})));
   const [temp, vo2, limits, work] = await Promise.all([got('temperature', list('daily-sleep-temperature-derivations')), got('vo2', list('daily-vo2-max', back)), got('zones', list('daily-heart-rate-zones')),

@@ -122,20 +122,21 @@ export async function accessToken(ctx){
   cached = { token: t.access_token, until: Date.now() + ((t.expires_in || 3600) - 300) * 1000 };
   return cached.token;
 }
-export async function ask(token, path, { filter, body } = {}){
+export async function ask(token, path, { filter, body, size } = {}){
   const out = []; let pageToken = '';
   for (let i = 0; i < 6; i++){
     const u = new URL(`${API}/dataTypes/${path}`);
     if (filter) u.searchParams.set('filter', filter);
+    if (size) u.searchParams.set('pageSize', size);
     if (pageToken && !body) u.searchParams.set('pageToken', pageToken);
     const res = await fetch(u, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify({ ...body, ...(pageToken ? { pageToken } : {}) }) } : {}) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`${path}: ${res.status} ${d.error && d.error.message || ''}`.slice(0, 200));
     out.push(...(d.dataPoints || d.rollupDataPoints || []));
-    if (!(pageToken = d.nextPageToken)) break;
+    if (!(pageToken = d.nextPageToken)) return out;
   }
-  return out;
+  throw new Error(`${path}: more pages than expected, so left out rather than cut short`);
 }
 
 /** One sleep session in the clock it was slept in. */

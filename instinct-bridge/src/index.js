@@ -26,6 +26,7 @@
    ============================================================ */
 import { handleMcp } from './mcp.js';
 import { HEALTH_KEY, healthReady, connectLink, healthCallback, syncHealth, healthView } from './health.js';
+import { syncDetail, detailDay } from './health-detail.js';
 import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, textView, reversedBy, otherHalf, ANSWERS,
          SPEND_CATS, CAT_LABEL, readCat, catOf, catView, spends, isCash, cashLeft, needsTag, splitAdd } from './money-texts.js';
 
@@ -78,6 +79,10 @@ export default {
     if (m % 5 === 2 || m === 23 * 60 + 58)
       ctx.waitUntil(handle(new Request('https://cron.internal/api/google-health/sync', { method: 'POST' }), env, { internal: true })
         .then(r => r.json()).then(d => { if (!d.ok || d.failed) console.log('health sync:', d.error || d.failed.join(' · ')); }));
+    // and the raw streams behind the Health page, one day at a time, in a minute of their own
+    if (m % 5 === 4)
+      ctx.waitUntil(handle(new Request('https://cron.internal/api/google-health/detail', { method: 'POST' }), env, { internal: true })
+        .then(r => r.json()).then(d => console.log('health detail', JSON.stringify(d).slice(0, 900))));
   },
 };
 
@@ -97,7 +102,7 @@ async function handle(request, env, { internal = false } = {}){
       if (env.READ_ONLY === '1' && request.method !== 'GET' && path !== '/api/write-test')
         throw new Bad('This bridge is read-only for now — nothing was changed. Log it in the app.', 403);
     }
-    if (['/api/duolingo/sync', '/api/google-health/sync', '/api/google-health/connect'].includes(path) && !internal) throw new Bad('Only the bridge itself runs this.', 404);
+    if (['/api/duolingo/sync', '/api/google-health/sync', '/api/google-health/detail', '/api/google-health/connect'].includes(path) && !internal) throw new Bad('Only the bridge itself runs this.', 404);
     const handler = ROUTES[`${request.method} ${path}`];
     if (!handler) throw new Bad(`No such endpoint: ${request.method} ${url.pathname}. GET /api/help lists them.`, 404);
     const ctx = await makeContext(request, env, url);
@@ -868,6 +873,7 @@ const ROUTES = {
   /* ---- Google Health (Fitbit): health.js ---- */
   'GET /api/google-health': async ctx => ({ health: healthView((await ctx.fs.get(HEALTH_KEY)).value, ctx.today) }),
   'POST /api/google-health/sync': async ctx => syncHealth(ctx, change, blankDay, stamp),
+  'POST /api/google-health/detail': async ctx => { const d = new Date(Date.now() + ctx.offset * 60000); return syncDetail(ctx, change, stamp, detailDay(ctx.today, d.getUTCHours() * 60 + d.getUTCMinutes())); },
   'POST /api/google-health/connect': async ctx => {
     if (!healthReady(ctx.env)) throw new Bad('The bridge has no HEALTH_CLIENT_ID and HEALTH_CLIENT_SECRET set.', 500);
     return { open: await connectLink(ctx.env), how: 'Open this link in a browser, choose the Google account the Google Health app uses, tick every box, then press Connect. It works for one hour.' };

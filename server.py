@@ -7,6 +7,8 @@ script is the single source of truth.
 
   GET  /api/data   -> data.json (or {} on first run)
   POST /api/data   -> atomic overwrite of data.json, previous copy kept
+  GET  /api/body   -> the weekly body check's numbers, from the private folder
+  GET  /api/body/<date>/<front|side|back>.webp -> one of its pictures
   GET  /api/ping   -> heartbeat; the server stops once these stop arriving
   POST /api/quit   -> shut down now
 
@@ -19,6 +21,7 @@ Standard library only.  No install, no dependencies.
 import http.server
 import json
 import os
+import re
 import shutil
 import socket
 import socketserver
@@ -32,6 +35,11 @@ APPDIR = os.path.dirname(os.path.abspath(__file__))
 DATADIR = os.path.join(APPDIR, "data")
 DATA = os.path.join(DATADIR, "data.json")
 BACKUP = os.path.join(DATADIR, "data.backup.json")
+
+# The weekly body check lives outside this folder (and outside OneDrive and this public repo). Its
+# pictures are only ever read from there and handed to the page on this computer.
+BODYDIR = os.environ.get("KERNAL_BODY") or os.path.join(os.path.expanduser("~"), "kERNAL private", "body-tracker")
+BODY_PIC = re.compile(r"^/api/body/(\d{4}-\d{2}-\d{2})/(front|side|back)\.webp$")
 
 GRACE = 90        # seconds without a heartbeat before shutting down
 FIRST_WAIT = 120  # longer leash before the first page ever loads
@@ -98,6 +106,25 @@ def read_data():
             return {}
 
 
+def read_body():
+    """The checks, each with its low-to-highest ranking and whether its pictures are there."""
+    def load(name, empty):
+        try:
+            with open(os.path.join(BODYDIR, name), "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return empty
+    checks = []
+    for c in load("entries.json", []):
+        day = str(c.get("date", ""))
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", day):
+            continue
+        best = os.path.join(BODYDIR, "photos", day, "best")
+        checks.append(dict(c, levels=load("levels-%s.json" % day, None),
+                           pictures=all(os.path.exists(os.path.join(best, p + "-fat.webp")) for p in ("front", "side", "back"))))
+    return {"checks": checks, "goals": load("goals.json", [])}
+
+
 def write_data(payload):
     """Write via temp file + replace, so a crash mid-write can't shred the log."""
     with _write_lock:
@@ -134,8 +161,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if body:
             self.wfile.write(body)
 
+    def _own_page(self):
+        """Only this app's own page may read the body check: not another site open in the
+        browser, and not a name that has been pointed at this computer."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        return host in ("127.0.0.1", "localhost") and self.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin"
+
     def do_GET(self):
         route = self.path.split("?")[0]
+        if route == "/api/body" or route.startswith("/api/body/"):
+            touch()
+            pic = BODY_PIC.match(route)
+            if not self._own_page():
+                self._send(403, b'{"error":"not allowed"}')
+            elif route == "/api/body":
+                self._send(200, json.dumps(read_body()).encode("utf-8"))
+            else:
+                try:
+                    with open(os.path.join(BODYDIR, "photos", pic.group(1), "best", pic.group(2) + "-fat.webp"), "rb") as f:
+                        self._send(200, f.read(), "image/webp")
+                except (OSError, AttributeError):
+                    self._send(404, b'{"error":"not found"}')
+            return
         if route == "/api/ping":
             touch()
             self._send(200, b'{"ok":true}')

@@ -1121,19 +1121,70 @@ body.cal-view .app{ width:max-content; max-width:100%; }
 .hl-tile .ft-txt span{ display:block; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .hl-stages{ display:flex; gap:2px; height:14px; margin:14px 0 10px; }
 .hl-stages i{ border-radius:4px; min-width:3px; }
-.hl-legend{ display:grid; grid-template-columns:1fr 1fr; gap:6px 18px; font-size:12.5px; color:var(--ink-2); }
-.hl-legend div{ display:flex; align-items:center; gap:7px; } .hl-legend i{ width:10px; height:10px; border-radius:3px; flex:none; }
-.hl-legend b{ margin-left:auto; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
-.hl-nums{ display:grid; grid-template-columns:repeat(3, 1fr); gap:14px 10px; }
-.hl-nums b{ display:block; font-size:20px; font-weight:700; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
-.hl-nums b small{ font-size:12px; font-weight:600; color:var(--ink-3); } .hl-nums span{ font-size:12px; color:var(--ink-3); }
-.hl-head{ display:flex; justify-content:space-between; gap:10px; margin-top:16px; font-size:13px; font-weight:600; }
-.hl-head:first-of-type{ margin-top:0; } .hl-head span{ font-weight:500; font-size:12px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
-.hl-plot{ position:relative; height:64px; margin-top:8px; display:grid; grid-template-columns:repeat(14, 1fr); border-bottom:1px solid var(--line-2); }
-.hl-plot .band{ position:absolute; left:0; right:0; background:var(--good-line); opacity:.45; pointer-events:none; }
-.hl-col{ position:relative; cursor:default; } .hl-col:hover{ background:var(--hover); }
-.hl-col i{ position:absolute; left:50%; transform:translateX(-50%); background:#3A72B5; }
-.hl-col i.bar{ bottom:0; width:min(16px, 70%); border-radius:4px 4px 0 0; } .hl-col i.dot{ width:9px; height:9px; margin-bottom:-4px; border-radius:50%; }
+/* the Health page */
+#hpScrim{ z-index:58; }
+.hp{ position:fixed; inset:3.5vh 3.5vw; z-index:60; display:flex; flex-direction:column; overflow:hidden; border-radius:var(--r-xl);
+  background:var(--bg); border:1px solid var(--line); box-shadow:var(--shadow-lg);
+  opacity:0; transform:scale(.97) translateY(8px); pointer-events:none; visibility:hidden; transition:opacity .3s var(--ease), transform .35s var(--ease-out), visibility 0s .35s; }
+.hp.on{ opacity:1; transform:none; pointer-events:auto; visibility:visible; transition-delay:0s; }
+.hp .mm-kick{ color:var(--bad-ink); } .hp .x-btn{ margin-left:0; }
+.hp-nav{ display:flex; align-items:center; gap:4px; } .hp-nav span{ min-width:86px; text-align:center; font-size:13px; font-weight:600; }
+.hp-nav button{ width:32px; height:32px; border-radius:50%; font-size:18px; color:var(--ink-2); } .hp-nav button:hover{ background:var(--hover); } .hp-nav button:disabled{ opacity:.3; pointer-events:none; }
+.hp-body{ flex:1; min-height:0; overflow:auto; padding:22px 28px 34px; scrollbar-gutter:stable; }
+.hp-in{ max-width:1240px; margin:0 auto; } .hp-in p{ line-height:1.45; }
+.hp-card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:16px 17px; min-width:0; }
+.hp-card > .isub, .hp-card h4 + .isub{ margin-top:12px; }
+.hp h3{ margin:0; font-size:18px; font-weight:650; letter-spacing:-.02em; } .hp h4{ margin:0 0 10px; font-size:13.5px; font-weight:650; }
+.hp-h{ padding:26px 2px 11px; }
+.hp .big{ font-size:25px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.hp-top{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.35fr); gap:14px; }
+.hp-two{ display:grid; grid-template-columns:minmax(0,66fr) minmax(0,34fr); gap:14px; } .hp-two > :only-child{ grid-column:1 / -1; }
+.hp-trends{ display:grid; grid-template-columns:repeat(var(--c), minmax(0,1fr)); gap:14px; } .hp-card + .hp-trends{ margin-top:14px; } .hp-trust{ margin-top:26px; }
+.hp-read ul{ list-style:none; margin:12px 0 20px; padding:0; } .hp-read li{ position:relative; padding-left:15px; margin-bottom:8px; font-size:13px; line-height:1.45; color:var(--ink-2); }
+.hp-read li::before{ content:''; position:absolute; left:0; top:6px; width:8px; height:8px; border-radius:50%; background:var(--c); } .hp-read li b, .hp-read p b{ color:var(--ink); }
+.hp .ok{ --c:var(--good); --ci:var(--good-ink); } .hp .mid{ --c:var(--mid); --ci:var(--mid-ink); } .hp .no{ --c:var(--bad); --ci:var(--bad-ink); }
+.hp-read p{ margin:0 0 10px; font-size:13px; color:var(--ink-2); } .hp-off b{ display:block; color:var(--ci) !important; }
+.hp-learn{ display:grid; grid-template-columns:repeat(18, 1fr); gap:3px; margin-bottom:12px; } .hp-learn i{ height:6px; border-radius:3px; background:var(--line); } .hp-learn i.on{ background:var(--good); }
+.hp-read dl{ margin:0; } .hp-read dl div{ display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-top:1px solid var(--line); font-size:12.5px; } .hp-read dt{ color:var(--ink-2); }
+.hp-read dd{ margin:0; font-weight:650; text-align:right; font-variant-numeric:tabular-nums; } .hp-read dd small{ display:block; font-weight:500; color:var(--ink-3); } .hp-read .off dd{ color:var(--bad-ink); }
+.hp-stand .lead{ margin:3px 0 14px; font-size:12.5px; color:var(--ink-3); }
+.hp-groups{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0 24px; } .hp-groups h4{ color:var(--ink-3); font-size:12px; margin-bottom:8px; }
+.hp-row{ margin-bottom:15px; } .hp-row-t{ display:flex; align-items:baseline; gap:7px; font-size:13px; } .hp-row-t b{ font-weight:600; margin-right:auto; }
+.hp-v{ font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; } .hp-row-t em{ font-style:normal; font-size:11.5px; font-weight:600; color:var(--ci, var(--ink-3)); white-space:nowrap; } .hp-row.wait .hp-v{ font-weight:500; font-size:12px; color:var(--ink-3); }
+.hp-track{ position:relative; height:7px; margin:7px 0 6px; border-radius:4px; background:var(--line); } .hp-track .z{ position:absolute; top:0; bottom:0; border-radius:4px; background:var(--good); opacity:.55; }
+.hp-track .m{ position:absolute; top:-4px; width:5px; height:15px; margin-left:-2.5px; border-radius:3px; background:var(--ink); box-shadow:0 0 0 2px var(--surface); } .hp-row.wait .hp-track{ opacity:.55; }
+.hp-row p, .hp-stage p{ margin:0; font-size:11.5px; color:var(--ink-2); } .hp-row p span{ color:var(--ink-3); }
+.hp-ch{ display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin-bottom:12px; } .hp-ch > span{ font-size:12.5px; color:var(--ink-2); } .hp .read{ font-size:12px; color:var(--ink-3); font-variant-numeric:tabular-nums; } .hp-ch .read{ margin-left:auto; color:var(--ink); }
+.hp-svg{ display:block; max-width:100%; touch-action:pan-y; overflow:visible; } .hp-svg .ax{ font-size:10.5px; fill:var(--ink-3); font-variant-numeric:tabular-nums; } .hp-svg .ax.b{ font-weight:650; fill:var(--ink-2); }
+.hp-svg .gr{ stroke:var(--line); } .hp-svg .ln{ fill:none; stroke:var(--ink-2); stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; } .hp-svg .dt{ fill:var(--ink-2); } .hp-svg .dn{ fill:var(--ink); stroke:var(--surface); stroke-width:2; }
+.hp-svg .bd{ fill:var(--good-line); opacity:.6; } .hp-svg .slp{ fill:var(--hover); } .hp-svg .br{ fill:#3A72B5; } .hp-svg .wk{ fill:var(--mid); } .hp-svg .lim{ stroke:var(--ink-3); stroke-dasharray:3 4; } .hp-svg .cross{ stroke:var(--ink-3); pointer-events:none; opacity:0; } .hp-svg .cross.on{ opacity:1; }
+.hp-stage{ margin-bottom:14px; } .hp-stage .hp-row-t i{ width:10px; height:10px; border-radius:3px; } .hp-stage p b{ color:var(--ink); }
+.hp-mini{ display:grid; grid-template-columns:1fr 1fr; gap:12px; padding-top:13px; border-top:1px solid var(--line); } .hp-mini b{ display:block; font-size:16px; font-variant-numeric:tabular-nums; } .hp-mini span{ display:block; font-size:12px; color:var(--ink-2); } .hp-mini small{ font-size:11.5px; color:var(--ink-3); }
+.hp-beds{ display:grid; gap:5px; } .hp-bed{ display:grid; grid-template-columns:48px 1fr 52px; align-items:center; gap:8px; font-size:12px; color:var(--ink-2); font-variant-numeric:tabular-nums; } .hp-bed > b{ font-weight:600; text-align:right; }
+.hp-bed > div{ position:relative; height:15px; } .hp-bed i{ position:absolute; top:1px; bottom:1px; border-radius:5px; background:#3A72B5; } .hp-bed s{ position:absolute; top:-3px; bottom:-3px; width:1px; background:var(--line); } .hp-bed u{ position:absolute; transform:translateX(-50%); text-decoration:none; font-size:10.5px; color:var(--ink-3); }
+.hp-facts{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px 20px; } .hp-svg + .hp-facts, .isub + .hp-facts{ margin-top:18px; padding-top:16px; border-top:1px solid var(--line); } .hp-facts.one{ grid-template-columns:1fr; gap:13px; align-content:start; }
+.hp-fact b{ font-size:18px; font-weight:700; letter-spacing:-.01em; font-variant-numeric:tabular-nums; } .hp-fact span{ margin-left:7px; font-size:12.5px; font-weight:550; color:var(--ink-2); } .hp-facts:not(.one) .hp-fact span{ display:block; margin:0; } .hp-fact p{ margin:2px 0 0; font-size:12px; color:var(--ink-3); }
+.hp-tr h4{ margin-bottom:2px; } .hp-tr .read{ float:right; margin-top:11px; } .hp-tr .hp-svg{ margin-top:8px; } .hp-tr p{ margin:7px 0 0; font-size:12px; color:var(--ink-3); }
+.hp-trust p{ margin:0 0 8px; font-size:12.5px; color:var(--ink-2); } .hp-trust p:last-child{ margin:0; }
+/* the week: body check, averages, rings, day buttons */
+.hp-h.first{ padding-top:0; } .hp-h.sub{ font-size:15px; padding-top:18px; }
+.hp-week{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+.hp-stats{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px 14px; } .hp-stats .lead{ grid-column:1 / -1; } .hp-stats span, .hp-avgs span{ display:block; font-size:12.5px; font-weight:550; color:var(--ink-2); }
+.hp-stats b{ display:block; font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .hp-stats .lead b{ font-size:42px; line-height:1.1; } .hp-stats b small{ font-size:.55em; font-weight:600; color:var(--ink-2); }
+.hp-stats em, .hp-avgs em{ display:block; font-style:normal; font-size:12px; color:var(--ink-2); } .hp-avgs small{ display:block; margin-top:3px; font-size:11.5px; color:var(--ink-3); }
+.hp-goal{ margin-top:16px; padding-top:13px; border-top:1px solid var(--line); font-size:13px; } .hp-goal span{ display:block; color:var(--ink-2); } .hp-week .isub{ margin:10px 0 0; }
+.hp-pics{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; } .hp-pics figure{ margin:0; text-align:center; } .hp-pics img, .hp-fig{ display:block; width:100%; height:270px; object-fit:contain; } .hp-pics figcaption{ margin-top:5px; font-size:12px; color:var(--ink-2); }
+.hp-fig path{ stroke:var(--surface); stroke-width:1.2; stroke-linejoin:round; } .hp-fig .n{ fill:var(--line-2); } .hp-fig .h{ stroke:var(--surface); stroke-width:1.2; }
+.hp-gone{ display:grid; place-items:center; height:270px; padding:0 12px; border-radius:var(--r-lg); background:var(--hover); font-size:12px; color:var(--ink-3); }
+.hp-heat{ display:flex; justify-content:center; flex-wrap:wrap; gap:4px 14px; margin-top:9px; font-size:12px; color:var(--ink-2); } .hp-heat span{ display:flex; align-items:center; gap:5px; } .hp-heat i{ width:11px; height:11px; border-radius:3px; }
+.hp-avgs{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px; margin:14px 0; } .hp-avgs .big{ display:block; margin:2px 0; }
+.hp-ring{ display:flex; align-items:center; gap:16px; } .hp-ring svg{ flex:0 0 132px; width:132px; height:132px; } .hp-ring text{ text-anchor:middle; font-size:10.5px; fill:var(--ink-2); } .hp-ring text.b{ font-size:17px; font-weight:700; fill:var(--ink); }
+.hp-ring dl{ flex:1; min-width:0; margin:0; display:grid; gap:9px; font-size:12.5px; } .hp-ring dl div{ display:flex; justify-content:space-between; gap:8px; } .hp-ring dt{ color:var(--ink-2); } .hp-ring dt i{ display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:3px; } .hp-ring dd{ margin:0; font-weight:650; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; } .hp-ring dd small{ display:block; font-weight:500; color:var(--ink-3); }
+.hp-days{ display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:8px; } .hp-days button{ padding:9px 4px; border:1px solid var(--line); border-radius:var(--r-lg); background:var(--surface); color:var(--ink); text-align:center; }
+.hp-days b, .hp-days span, .hp-days small{ display:block; } .hp-days b{ font-size:12.5px; font-weight:600; } .hp-days span{ font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; } .hp-days small{ min-height:15px; font-size:11px; color:var(--ink-3); }
+.hp-days button:hover{ background:var(--hover); } .hp-days button[aria-pressed="true"]{ background:var(--ink); border-color:var(--ink); color:var(--on-ink); } .hp-days button[aria-pressed="true"] small{ color:inherit; opacity:.8; } .hp-days button:disabled{ opacity:.4; pointer-events:none; }
+@media (max-width:1100px){ .hp-top, .hp-two, .hp-week{ grid-template-columns:minmax(0,1fr); } .hp-avgs{ grid-template-columns:1fr 1fr; } }
+@media (max-width:820px){ .hp-groups{ grid-template-columns:minmax(0,1fr); } .hp-facts{ grid-template-columns:1fr 1fr; } }
 
 /* ============================================================
    MIND MAPS — lower half of the right rail, and the map window
@@ -1827,6 +1878,10 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root.phone .nw-strip-t b{ font-size:14.5px; }
 /* the people window: the whole screen, the list or one person at a time */
 :root.phone .nw{ inset:0; border-radius:0; }
+:root.phone .hp{ inset:0; border-radius:0; border:0; } :root.phone .hp .mm-bar{ padding:calc(13px + env(safe-area-inset-top)) 14px 13px; gap:6px; } 
+:root.phone .hp .mm-kick{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } :root.phone .hp .mm-kick em{ margin-left:5px; font-size:10.5px; }
+:root.phone .hp-avgs{ gap:10px; } :root.phone .hp-avgs > :first-child{ grid-column:1 / -1; } :root.phone .hp-days{ gap:4px; } :root.phone .hp-days button{ padding:8px 0; border-radius:12px; } :root.phone .hp-days small{ font-size:9.5px; } :root.phone .hp-pics img, :root.phone .hp-fig{ height:235px; }
+:root.phone .hp-body{ padding:14px 14px calc(30px + env(safe-area-inset-bottom)); } :root.phone .hp-card{ padding:14px; } :root.phone .hp-nav span{ min-width:74px; font-size:12.5px; } :root.phone .hp-ch .read{ margin-left:0; flex-basis:100%; }
 :root.phone .nw .mm-bar{ padding-top:calc(13px + env(safe-area-inset-top)); }
 :root.phone .nw-side{ width:auto; flex:1; border-right:0; }
 :root.phone .nw-detail{ padding:14px 16px 28px; }
@@ -2052,6 +2107,18 @@ textarea.nw-in[name=text]{ min-height:150px; }
     <div class="mm-canvas" id="mmCanvas"><svg class="mm-lines" id="mmLines"></svg><div id="mmNodes"></div></div>
     <div class="mm-help" id="mmHelp"></div>
   </div>
+</div>
+
+<div class="scrim" id="hpScrim"></div>
+<div class="hp" id="hp" role="dialog" aria-modal="true" aria-label="Health">
+  <div class="mm-bar">
+    <div class="mm-ttl"><div class="mm-kick">Fitbit<em id="hpMeta"></em></div><h2>Health</h2></div>
+    <div class="hp-nav"><button id="hpPrev" type="button" aria-label="Week before">‹</button><span id="hpDay"></span><button id="hpNext" type="button" aria-label="Week after">›</button></div>
+    <button class="x-btn" id="hpClose" type="button" aria-label="Close">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="hp-body" id="hpBody"></div>
 </div>
 
 <div class="scrim" id="nwScrim"></div>
@@ -2953,7 +3020,7 @@ function cloudRedraw(keys){
   if (ks.includes('_prefs')) applyPrefs();
   renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNetwork(); renderNotes(); renderSmsBadge();
   if (ks.includes(SMS_KEY) && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
-  if (ks.includes(HL_KEY)) applyPrefs();                  // new numbers from the Fitbit
+  if (ks.includes(HL_KEY) || ks.includes(HR_KEY) || ks.includes(BODY_KEY)) applyPrefs();                  // new numbers from the Fitbit
   if (ks.includes(DUO_KEY)) applyPrefs();                 // a new Duolingo snapshot: the tile, and the panel if open
   if (currentView === 'analytics') renderAnalytics();
   if (openDate && (ks.includes(key(openDate)) || (ks.includes(HL_KEY) && key(openDate) === key(today())))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
@@ -3068,7 +3135,22 @@ function seedDemo(){
     delete days[key(addDays(today(), -8))];
     const t = days[key(today())]; t.auto = Math.round(t.asleep/6)/10;
     if (DB[key(today())]) DB[key(today())].sleep = t.auto;
+    // …and the numbers and curves worked out from its raw streams
+    const curves = {}, wob = (i, a) => Math.sin(i / 7) * a + Math.sin(i / 2.3) * a / 2;
+    Object.keys(days).sort().forEach((k, j) => { const d = days[k], isT = k === key(today()), to = 409, at = to - d.bed, n = Math.ceil(d.bed / 5), upto = isT ? 1190 : 1440;
+      let st = `A6`, left = d.bed - 12; for (const [t, m] of [['L',34],['D',44],['L',30],['R',18],['L',42],['D',28],['A',8],['L',50],['R',30],['L',44],['D',10],['A',7],['L',36],['R',38]]){ const q = Math.min(m, left); if (q > 0) st += t + q; left -= q; } if (left > 0) st += 'L' + left; st += 'A6';
+      const walk = i => (i >= 90 && i < 102) || (!isT && j % 2 && i >= 216 && i < 224);
+      curves[k] = { hr:Array.from({ length:upto / 5 }, (_, i) => i*5 < to ? Math.round(56 + wob(i + j, 3)) : i > 190 && i < 196 ? null : Math.round((walk(i) ? 124 : 78) + wob(i + j, 7))),
+        st:Array.from({ length:Math.ceil(upto / 15) }, (_, i) => i*15 < to ? 0 : walk(i*3) ? 1500 : Math.max(0, Math.round(90 + wob(i*5 + j, 120)))),
+        night:{ at, len:d.bed, lead:0, stages:st, hr:Array.from({ length:n }, (_, i) => Math.round(62 - 9 * Math.sin(Math.PI * i / n) + wob(i + j, 2))), hrv:Array.from({ length:n }, (_, i) => i % 9 === 4 ? null : Math.round((42 + wob(i*2 + j, 9)) * 10) / 10), ox:Array.from({ length:n }, (_, i) => i % 13 === 5 ? null : Math.round((96.2 + wob(i + j, .7)) * 10) / 10) } };
+      Object.assign(d, { wakes:2, waso:15 + j % 4 * 6, hrs:57.4 + j % 3, hrlo:51 + j % 3, hrloAt:'03:20', hra:79 + j % 4, hrah:14, nrem:55, hrvd:39, br:[13.6, 14.1, 15.2], tskin:[-.1, .1, .2, 0, -.2][j % 5], tsd:.2, azm:isT ? 14 : [22, 8, 41, 30][j % 4], zt:[12, 5, 0], act:[140, 18, 6], sed:560 + j*7, still:75 + j % 5 * 12, brisk:isT ? 12 : 26, p30:92, dist:Math.round(d.steps * .72), kcal:2140, vo2:43.5, vo2l:'GOOD', vo2est:1, lim:[112, 141, 175] });
+      if (j % 2 && !isT) d.ex = [{ n:'Walk', at:1080, min:38, hr:122 }]; });
+    DB['_healthraw'] = { days:curves };
     DB['_health'] = { connected:true, since:key(addDays(today(), -13)), synced:`${key(today())}T09:42`, days }; }
+  // three made-up body checks, a week apart
+  { const c = (n, w, belly, pct, lv) => { const d = addDays(hpDate(hpMon(key(today()))), n * 7 - 1); return { date:key(d), weight_kg:w, belly_in:belly, neck_in:15, body_fat_pct:pct, levels:{ 'Lower belly':4, 'Love handles':3, 'Upper belly':3, Chest:2, 'Lower back':2, 'Upper back':2, 'Upper arms':1, Buttocks:2, Thighs:2, Forearms:1, 'Lower legs':1, 'Neck and chin':1, ...lv } }; };
+    const checks = [c(-2, 90.4, 38.5, 25.4, { 'Love handles':4 }), c(-1, 90.1, 38.2, 25.0, {}), c(0, 89.4, 37.8, 24.4, {})].map(x => { const f = Math.round(x.weight_kg * x.body_fat_pct / 10) / 10; return { ...x, fat_kg:f, other_kg:Math.round((x.weight_kg - f) * 10) / 10 }; });
+    DB['_body'] = { goals:[{ body_fat_pct:22, belly_in:36.2, weight_kg:86.7 }, { body_fat_pct:18, belly_in:34, weight_kg:82.4 }], checks }; }
   // three made-up people in the network
   DB['_network'] = [
     { id:'demoP1', name:'Sample Friend', role:'Product designer at a studio', kind:'friend', tags:['University', 'Design'], added:key(addDays(today(), -40)),
@@ -4968,73 +5050,448 @@ function openDuo(){
 document.getElementById('duoTile').addEventListener('click', openDuo);
 
 /* ============================================================
-   HEALTH — sleep and daily numbers from the Fitbit, read by the bridge
-   The bridge reads the Google Health API every 5 minutes and keeps _health:
-   { connected, since, synced, error?, days:{ 'YYYY-MM-DD': { asleep, bed, from, to, deep, light,
-   rem, awake (minutes), rhr, hrv, spo2, breath, steps, auto } } } — a night belongs to the day it
-   ends on. It fills in today's e.sleep (`auto` is the number it put there) unless one was typed;
-   the score comes from e.sleep as always. Nothing here writes, and nothing else here is scored.
+   HEALTH — a full page from the Fitbit, read by the bridge
+   The bridge keeps two things (instinct-bridge/src/health.js and health-detail.js say what each number is):
+     _health    { connected, since, synced, error?, days:{ 'YYYY-MM-DD': { asleep, bed, from, to, deep, light, rem,
+                awake, rhr, hrv, breath, steps, auto, … } } }     120 days of numbers; a night belongs to the day it ends on
+     _healthraw { days:{ 'YYYY-MM-DD': { hr, st, night } } }       the curves, last 14 days
+   The bridge fills in today's e.sleep (`auto` is the number it put there) unless one was typed; the score comes
+   from e.sleep as always. Nothing here writes, and nothing else here is scored.
+
+   Three kinds of line, never mixed up: "expert" (a panel agreed on it), "typical" (where most healthy people
+   sit) and "yours" (your own last weeks). No overall 0–100 score on purpose: its weights would be invented.
+   Sleep stages are never graded on one night — the band can be out by an hour. Sources: README, Health.
    ============================================================ */
-const HL_KEY = '_health';
+const HL_KEY = '_health', HR_KEY = '_healthraw';
 const HL_STAGES = [['deep','Deep','#3A72B5'], ['light','Light','#23A073'], ['rem','REM','#D26A3A'], ['awake','Awake','var(--line-2)']];   // FIN_COLORS' validated set + a neutral
 const healthOn = () => !!DB[HL_KEY];
 const healthDay = k => ((DB[HL_KEY] || {}).days || {})[k] || null;
-const hm = m => m < 60 ? `${Math.round(m)}m` : `${Math.floor(m/60)}h ${String(Math.round(m)%60).padStart(2,"0")}m`;
+const healthRaw = k => ((DB[HR_KEY] || {}).days || {})[k] || {};
+const hm = m => Math.round(m) < 60 ? `${Math.round(m)}m` : `${Math.floor(Math.round(m)/60)}h ${String(Math.round(m)%60).padStart(2,"0")}m`;
 function renderHealth(){
-  const a = document.getElementById('hlSub1'), b = document.getElementById('hlSub2'); if (!a || !healthOn()) return;
-  const d = healthDay(key(today())) || {}, off = !DB[HL_KEY].connected;
-  a.textContent = off ? 'Disconnected' : d.asleep ? `😴 ${hm(d.asleep)}` : 'No sleep yet';
-  b.textContent = off ? '' : [d.rhr ? `♥ ${d.rhr}` : '', d.steps != null ? `${d.steps < 10000 ? d.steps.toLocaleString() : (d.steps/1000).toFixed(1) + 'k'} steps` : ''].filter(Boolean).join(' · ');
-  if (infoPanel.classList.contains('on') && document.getElementById('hlPane')) openHealth();
+  const a = document.getElementById('hlSub1'), b = document.getElementById('hlSub2'); if (!a) return;
+  if (healthOn()){
+    const d = healthDay(key(today())) || {}, off = !DB[HL_KEY].connected;
+    a.textContent = off ? 'Disconnected' : d.asleep ? `😴 ${hm(d.asleep)}` : 'No sleep yet';
+    b.textContent = off ? '' : [d.rhr ? `♥ ${d.rhr}` : '', d.steps != null ? `${d.steps < 10000 ? d.steps.toLocaleString() : (d.steps/1000).toFixed(1) + 'k'} steps` : ''].filter(Boolean).join(' · ');
+  }
+  if (hpEl.classList.contains('on')) drawHealth();
 }
-/** Fourteen days of one number: bars from zero, or dots on their own scale. Pointing at (or tapping) a day reads it out. */
-function hlTrend(title, days, get, fmt, { dots = false, top = 0, band = null } = {}){
-  const vs = days.map(k => { const d = healthDay(k); const v = d && get(d); return v == null || isNaN(v) ? null : v; });
-  const have = vs.filter(v => v !== null); if (!have.length) return '';
-  const lo = dots ? Math.min(...have) - 2 : 0, hi = dots ? Math.max(...have) + 2 : Math.max(top, ...have);
-  const pct = v => ((v - lo) / (hi - lo) * 100).toFixed(1);
-  const avg = have.reduce((s, v) => s + v, 0) / have.length;
-  return `<div class="hl-head">${title}<span data-rest="average ${fmt(avg)}">average ${fmt(avg)}</span></div>
-    <div class="hl-plot">${band ? `<span class="band" style="bottom:${pct(band[0])}%;height:${(pct(band[1]) - pct(band[0])).toFixed(1)}%"></span>` : ''}${vs.map((v, i) => {
-      const [, m, dd] = days[i].split('-').map(Number), tip = `${dd} ${MONTHS[m-1].slice(0,3)}: ${v === null ? 'no data' : fmt(v)}`;
-      return `<div class="hl-col" data-tip="${tip}" title="${tip}" role="img" aria-label="${title}, ${tip}">${v === null ? '' : dots ? `<i class="dot" style="bottom:${pct(v)}%"></i>` : `<i class="bar" style="height:${pct(v)}%"></i>`}</div>`; }).join('')}</div>`;
+
+/* ---- the sums ---- */
+const HP = { day:null, week:null, charts:{} };       // week: its Monday; null is this week, or today
+const hpEl = document.getElementById('hp'), hpScrim = document.getElementById('hpScrim'), hpBody = document.getElementById('hpBody');
+const hpAvg = a => a.reduce((s, v) => s + v, 0) / a.length;
+const hpSd  = a => { const m = hpAvg(a); return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+const hpMed = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n-1)/2] : (s[n/2-1] + s[n/2]) / 2; };
+const hpClock = m => { const t = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`; };
+const hpMin = s => { const [h, m] = s.split(':').map(Number); return h*60 + m; };
+const hpDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m-1, d); };
+const hpShort = k => { const d = hpDate(k); return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0,3)}`; };
+/** The last n days ending on k, oldest first; skip = leave out that many of the newest. */
+const hpDays = (k, n, skip = 0) => { const d = hpDate(k), out = []; for (let i = n - 1 + skip; i >= skip; i--) out.push(key(addDays(d, -i))); return out; };
+/** The numbers that exist over those days. */
+const hpVals = (ks, get) => ks.map(k => { const d = healthDay(k), v = d ? get(d, k) : null; return v == null || !isFinite(v) ? null : v; }).filter(v => v !== null);
+const hpOx  = d => d.spo2 ?? d.ox;
+const hpEff = d => d.asleep && d.bed ? d.asleep / d.bed * 100 : null;
+/** When sleep began, in minutes from midnight of the day it ended on (negative: before midnight) — so 23:50 and 00:10 are 20 minutes apart. */
+const hpOnset = d => d.asleep && d.to && d.bed ? hpMin(d.to) - d.bed : null;
+const hpShare = (d, id) => { const all = (d.deep||0) + (d.light||0) + (d.rem||0); return d.asleep && d.rem != null && all ? (d[id]||0) / all * 100 : null; };
+/** How far the heart slows at night, against the day before's waking average (8 worn hours at least). */
+const hpDip = (d, k) => { const y = healthDay(key(addDays(hpDate(k), -1))); return d.hrs && y && y.hra && y.hrah >= 8 ? (y.hra - d.hrs) / y.hra * 100 : null; };
+
+/* Five signals from the night, each against your own previous 28 nights. 14 nights to draw a normal, 18 before
+   one is called off (the length a published Fitbit alert study used). bad: which way is the unwelcome one. */
+const HP_LEARN = 14, HP_FLAG = 18;
+const HP_SIGNALS = [
+  { id:'rhr',    name:'Resting heart rate', get:d => d.rhr,    bad:1,  floor:1.5, least:5,  fmt:v => `${Math.round(v)} bpm` },
+  { id:'hrv',    name:'Heart rate variability', get:d => d.hrv ? Math.log(d.hrv) : null, bad:-1, floor:.05, least:0, fmt:v => `${Math.round(Math.exp(v))} ms` },
+  { id:'breath', name:'Breathing',          get:d => d.breath, bad:1,  floor:.5,  least:1.5, fmt:v => `${v.toFixed(1)} /min` },
+  { id:'tskin',  name:'Skin temperature',   get:d => d.tskin,  bad:1,  floor:.2,  least:0,  fmt:v => `${v > 0 ? '+' : ''}${v.toFixed(1)} °C` },
+  { id:'ox',     name:'Blood oxygen',       get:hpOx,          bad:-1, floor:.7,  least:0,  fmt:v => `${v.toFixed(1)}%` },
+];
+function hpSignal(s, k){
+  const d = healthDay(k), v = d ? s.get(d) : null, past = hpVals(hpDays(k, 28, 1), s.get), n = past.length, out = { ...s, v: v == null || !isFinite(v) ? null : v, n };
+  if (n >= HP_LEARN){ out.mid = hpMed(past); out.sd = Math.max(hpSd(past), s.floor);
+    if (out.v !== null){ const z = (out.v - out.mid) / out.sd * s.bad; out.off = n >= HP_FLAG && z >= 2 && Math.abs(out.v - out.mid) >= s.least; } }
+  return out;
+}
+
+/* Where you stand. Each row: a value, a scale, the healthy part of it, and which kind of line that is.
+   status(v): 1 in range · 0 in between · -1 outside. */
+function hpRows(k){
+  const wk = hpDays(k, 7), fort = hpDays(k, 14), isToday = k === key(today());
+  const rows = [], over = n => `${n} night${n === 1 ? '' : 's'}`;
+  const row = (group, name, vs, need, o) => rows.push({ group, name, n:vs.length, need, ...o, v: vs.length >= need ? (o.of || hpAvg)(vs) : null });
+  const nights = f => hpVals(wk, f);
+  let a = nights(d => d.asleep && d.asleep / 60);
+  row('Sleep', 'Sleep a night', a, 1, { fmt:v => hm(v*60), scale:[4,10], good:[7,9], kind:'expert', status:v => v >= 7 && v <= 9 ? 1 : v <= 6 ? -1 : 0, when:over(a.length), say:'Experts advise 7 to 9 hours; 6 or less is too little' });
+  a = nights(hpEff);
+  row('Sleep', 'Asleep while in bed', a, 1, { fmt:v => `${Math.round(v)}%`, scale:[60,100], good:[85,100], kind:'expert', status:v => v >= 85 ? 1 : v < 75 ? -1 : 0, when:over(a.length), say:'85% or more is good. Reads a little high: a Fitbit misses some wakefulness' });
+  a = nights(d => d.waso);
+  row('Sleep', 'Awake during the night', a, 1, { fmt:v => hm(v), scale:[0,80], good:[0,20], kind:'expert', status:v => v <= 20 ? 1 : v > 40 ? -1 : 0, when:over(a.length), say:'20 minutes or less is good, over 40 is not. Young adults average about 32' });
+  a = hpVals(fort, hpOnset);
+  row('Sleep', 'Bedtime steadiness', a, 7, { of:hpSd, fmt:v => `± ${Math.round(v)} min`, scale:[0,120], good:[0,30], kind:'expert', status:v => v <= 30 ? 1 : v > 90 ? -1 : 0, when:over(a.length), say:'How much the time you fall asleep moves about. Over 90 minutes went with more heart disease in one large study' });
+  a = nights(d => d.rhr);
+  row('Heart and body', 'Resting heart rate', a, 1, { fmt:v => `${Math.round(v)} bpm`, scale:[40,100], good:[50,82], kind:'typical', status:v => v >= 50 && v <= 82 ? 1 : v > 100 ? -1 : 0, when:`${a.length} day${a.length === 1 ? '' : 's'}`, say:'95% of Fitbit users sit between 50 and 82. Below that is often just fitness' });
+  const hv = hpVals(hpDays(k, 60, 7), d => d.hrv ? Math.log(d.hrv) : null); a = nights(d => d.hrv ? Math.log(d.hrv) : null);
+  { const ready = hv.length >= HP_LEARN && a.length >= 3, B = ready ? hpAvg(hv) : 0, sd = ready ? Math.max(hpSd(hv), .05) : 0, lo = Math.exp(B - sd), hi = Math.exp(B + sd);
+    rows.push({ group:'Heart and body', name:'Heart rate variability', n:hpVals(hpDays(k, 60), d => d.hrv).length, need:HP_LEARN + 7, v: ready ? Math.exp(hpAvg(a)) : null, fmt:v => `${Math.round(v)} ms`, scale:[lo*.6, hi*1.4], good:[lo, hi], kind:'yours',
+      status:v => v >= lo && v <= hi ? 1 : 0, when:over(a.length), say:'Tiny changes in the gap between beats. People differ from 10 to 180, so only your own normal means anything' }); }
+  a = nights(d => d.breath);
+  row('Heart and body', 'Breathing asleep', a, 1, { fmt:v => `${v.toFixed(1)} /min`, scale:[8,24], good:[11.2,20], kind:'typical', status:v => v >= 11.2 && v <= 20 ? 1 : 0, when:over(a.length), say:'95% of Fitbit users breathe 11 to 20 times a minute asleep' });
+  a = nights(hpOx);
+  row('Heart and body', 'Blood oxygen asleep', a, 1, { fmt:v => `${v.toFixed(1)}%`, scale:[88,100], good:[95,100], kind:'typical', status:v => v >= 95 ? 1 : v < 93 ? -1 : 0, when:over(a.length), say:'Healthy sleepers average about 96.5%. A Fitbit reads about 2 too high, so it can’t rule anything out' });
+  a = nights(hpDip);
+  row('Heart and body', 'Heart slows at night', a, 1, { fmt:v => `${Math.round(v)}%`, scale:[0,40], good:[10,40], kind:'typical', status:v => v >= 10 ? 1 : 0, when:over(a.length), say:'10% or more below your waking average is usual, though 3 in 10 healthy people don’t reach it' });
+  // whole days only: today isn't over, and the first day was a part one
+  const first = (DB[HL_KEY] || {}).since, whole = hpDays(k, 7, isToday ? 1 : 0).filter(x => x !== first);
+  a = hpVals(whole, d => d.steps);
+  row('Movement', 'Steps a day', a, 1, { fmt:v => Math.round(v).toLocaleString(), scale:[0,14000], good:[7000,14000], kind:'expert', status:v => v >= 7000 ? 1 : v < 5000 ? -1 : 0, when:`${a.length} full day${a.length === 1 ? '' : 's'}`, say:'7,000 a day went with a 47% lower death rate than 2,000. The gain flattens near 8,000 to 10,000' });
+  a = hpVals(wk.filter(x => x !== first), d => d.azm);
+  row('Movement', 'Active minutes a week', a, 1, { of:vs => vs.reduce((s, v) => s + v, 0), fmt:v => `${Math.round(v)}`, scale:[0,350], good:[150,350], kind:'expert', part:a.length < 7,
+    status:v => v >= 150 ? 1 : a.length < 7 ? null : v < 75 ? -1 : 0, when:a.length < 7 ? `${a.length} of 7 days so far` : 'last 7 days', say:'The WHO advises at least 150, up to 300. Hard minutes count twice' });
+  return rows;
+}
+
+/* ---- the drawings ---- */
+const HP_KIND = { expert:'Expert advice', typical:'Typical range', yours:'Your normal' };
+const HP_WORD = { '1':'In range', '0':'In between', '-1':'Outside' };
+function hpGauge(r){
+  const pct = v => Math.max(0, Math.min(100, (v - r.scale[0]) / (r.scale[1] - r.scale[0]) * 100));
+  if (r.v === null) return `<div class="hp-row wait"><div class="hp-row-t"><b>${r.name}</b><span class="hp-v">${r.need > 1 ? `${r.n} of ${r.need} nights` : 'No data yet'}</span></div>
+    <div class="hp-track"></div><p>${r.say}.</p></div>`;
+  const st = r.status(r.v), cls = st === 1 ? 'ok' : st === -1 ? 'no' : 'mid';
+  return `<div class="hp-row ${cls}"><div class="hp-row-t"><b>${r.name}</b><span class="hp-v">${r.fmt(r.v)}</span><em>${st === null ? 'So far' : HP_WORD[st]}</em></div>
+    <div class="hp-track" role="img" aria-label="${r.name} ${r.fmt(r.v)}"><i class="z" style="left:${pct(r.good[0])}%;width:${pct(r.good[1]) - pct(r.good[0])}%"></i><i class="m" style="left:${pct(r.v)}%"></i></div>
+    <p>${r.say}. <span>${HP_KIND[r.kind]} · ${r.when}</span></p></div>`;
+}
+/** An SVG that answers to the pointer: `read(i)` is the line of text for step i of n across x0…x1. */
+function hpSvg(id, w, h, inner, o){
+  HP.charts[id] = o;
+  return `<svg class="hp-svg" data-chart="${id}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escHtml(o.label)}">${inner}<line class="cross" y1="0" y2="${h - (o.foot || 0)}" x1="-9" x2="-9"/></svg>`;
+}
+const hpPath = (vs, x, y) => { let d = '', pen = false; vs.forEach((v, i) => { if (v === null || v === undefined){ pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; }); return d; };
+const hpStageList = s => { const out = []; let at = 0; for (const m of String(s || '').matchAll(/([ALDR])(\d+)/g)){ out.push([m[1], at, +m[2]]); at += +m[2]; } return out; };
+const HP_LANE = { A:[0,'Awake','var(--line-2)'], R:[1,'REM','#D26A3A'], L:[2,'Light','#23A073'], D:[3,'Deep','#3A72B5'] };
+function hpNightChart(n, w){
+  const L = 46, R = 8, len = Math.max(n.len, 1), x = m => L + m / len * (w - L - R), segs = hpStageList(n.stages), lead = n.lead || 0;
+  let s = '', y = 4;
+  if (segs.length){
+    for (const [r, name] of Object.values(HP_LANE)) s += `<text class="ax" x="0" y="${y + r*22 + 13}">${name}</text><line class="gr" x1="${L}" x2="${w-R}" y1="${y + r*22 + 20}" y2="${y + r*22 + 20}"/>`;
+    for (const [t, at, m] of segs) s += `<rect x="${x(lead + at).toFixed(1)}" y="${y + HP_LANE[t][0]*22 + 3}" width="${Math.max(1.5, x(lead + at + m) - x(lead + at) - .8).toFixed(1)}" height="15" rx="3" fill="${HP_LANE[t][2]}"/>`;
+    y += 98;
+  }
+  const line = (vs, h, name, unit, dots) => { const have = (vs || []).filter(v => v !== null); if (have.length < 2) return;
+    const lo = Math.min(...have), hi = Math.max(...have), top = y + 14, f = v => top + (1 - (v - lo) / Math.max(1, hi - lo)) * (h - 14), X = i => x(Math.min(len, i*5 + 2.5));
+    s += `<text class="ax b" x="0" y="${y + 4}">${name}</text><text class="ax" x="0" y="${top + 6}">${Math.round(hi)}</text><text class="ax" x="0" y="${y + h}">${Math.round(lo)} ${unit}</text>`
+       + `<line class="gr" x1="${L}" x2="${w-R}" y1="${y + h + 3}" y2="${y + h + 3}"/>`
+       + (dots ? vs.map((v, i) => v === null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${f(v).toFixed(1)}" r="2.2" class="dt"/>`).join('') : `<path class="ln" d="${hpPath(vs, X, f)}"/>`);
+    y += h + 22; };
+  y += 6; line(n.hr, 78, 'Heart', 'bpm'); line(n.hrv, 52, 'HRV', 'ms', true); line(n.ox, 40, 'Oxygen', '%', true);
+  const h = y + 12; let t = ''; const start = n.at, step = w < 480 ? 120 : 60;
+  for (let m = Math.ceil(start / step) * step; m <= start + len; m += step){ const X = x(m - start); if (X < w - 26) t += `<text class="ax" x="${X}" y="${h - 1}" text-anchor="middle">${hpClock(m)}</text>`; }
+  const N = Math.ceil(len / 5), at = (vs, i, f) => vs && vs[i] != null ? f(vs[i]) : '';
+  return hpSvg('night', w, h, s + t, { x0:L, x1:w - R, n:N, foot:14, label:'Sleep stages, heart rate and more through the night',
+    read:i => { const m = i*5 + 2, g = segs.find(([, a, l]) => m - lead >= a && m - lead < a + l); return [hpClock(start + i*5), g && HP_LANE[g[0]][1], at(n.hr, i, v => `${v} bpm`), at(n.hrv, i, v => `HRV ${Math.round(v)} ms`), at(n.ox, i, v => `${v}% oxygen`)].filter(Boolean).join(' · '); } });
+}
+function hpDayChart(raw, d, k, w){
+  const L = 46, R = 8, x = m => L + m / 1440 * (w - L - R), hr = raw.hr || [], st = raw.st || [], have = hr.filter(v => v !== null); let s = '', y = 6;
+  if (raw.night){ const a = Math.max(0, raw.night.at), b = raw.night.at + raw.night.len; if (b > a) s += `<rect class="slp" x="${x(a)}" y="0" width="${x(b) - x(a)}" height="186" rx="4"/><text class="ax" x="${x(a) + 5}" y="12">asleep</text>`; }
+  if (have.length > 1){
+    const lo = Math.min(...have) - 2, hi = Math.max(...have, 100) + 2, f = v => 16 + (1 - (v - lo) / (hi - lo)) * 92;
+    s += `<text class="ax b" x="0" y="10">Heart</text><text class="ax" x="0" y="26">${Math.max(...have)}</text><text class="ax" x="0" y="108">${Math.min(...have)} bpm</text>`;
+    const z = d.lim && d.lim[0]; if (z && z < hi) s += `<line class="lim" x1="${L}" x2="${w-R}" y1="${f(z)}" y2="${f(z)}"/><text class="ax" x="${w-R}" y="${f(z) - 4}" text-anchor="end">active from ${z}</text>`;
+    s += `<path class="ln" d="${hpPath(hr, i => x(i*5 + 2.5), f)}"/>`;
+  }
+  const top = Math.max(1, ...st); s += `<line class="gr" x1="${L}" x2="${w-R}" y1="186" y2="186"/>`;
+  if (st.some(v => v)) s += `<text class="ax b" x="0" y="134">Steps</text><text class="ax" x="0" y="148">${top.toLocaleString()}</text>` + st.map((v, i) => v ? `<rect class="br" x="${(x(i*15) + .6).toFixed(1)}" y="${(186 - v/top*50).toFixed(1)}" width="${Math.max(1, x(15) - x(0) - 1.2).toFixed(1)}" height="${(v/top*50).toFixed(1)}" rx="1.5"/>` : '').join('');
+  for (const e of d.ex || []) s += `<rect class="wk" x="${x(Math.max(0, e.at))}" y="115" width="${Math.max(4, x(e.min) - x(0))}" height="5" rx="2.5"/><text class="ax" x="${Math.min(w - 90, x(Math.max(0, e.at)))}" y="130">${escHtml(e.n)} ${e.min} min</text>`;
+  for (let m = 0; m <= 1440; m += w < 480 ? 360 : 180) s += `<text class="ax" x="${x(m)}" y="201" text-anchor="${m === 1440 ? 'end' : 'middle'}">${m === 1440 ? '24:00' : hpClock(m)}</text>`;
+  return hpSvg('day', w, 204, s, { x0:L, x1:w - R, n:288, foot:18, label:'Heart rate and steps through the day',
+    read:i => { const q = Math.floor(i / 3); return i >= Math.max(hr.length, st.length*3) ? `${hpClock(i*5)} · still to come` : [hpClock(i*5), hr[i] != null ? `${hr[i]} bpm` : 'not worn', st[q] ? `${st[q].toLocaleString()} steps in 15 min` : ''].filter(Boolean).join(' · '); } });
+}
+/** How many days the trends cover: from the first day there is, 14 at least and 30 at most. */
+const hpSpan = k => { const f = Object.keys((DB[HL_KEY] || {}).days || {}).sort()[0] || k; return Math.min(30, Math.max(14, Math.round((hpDate(k) - hpDate(f)) / 864e5) + 1)); };
+/** One number over those days on its own scale, with your usual range behind it once there are 14 nights. */
+function hpTrend(id, title, k, get, fmt, w, { note = '', zero = false, band = null } = {}){
+  const N = hpSpan(k), ks = hpDays(k, N), vs = ks.map(q => { const d = healthDay(q), v = d ? get(d, q) : null; return v == null || !isFinite(v) ? null : v; }), have = vs.filter(v => v !== null);
+  const now = vs[vs.length - 1], n = have.length;
+  if (!n) return `<div class="hp-card hp-tr"><h4>${title}</h4><b class="big">—</b><p>${note} No reading yet.</p></div>`;
+  const usual = band || (n >= HP_LEARN ? [hpAvg(have) - hpSd(have), hpAvg(have) + hpSd(have)] : null);
+  let lo = Math.min(...have, ...(usual || [])), hi = Math.max(...have, ...(usual || [])); const pad = Math.max((hi - lo) * .15, Math.abs(hi) * .02, .1); lo = zero ? 0 : lo - pad; hi += pad;
+  const H = 74, x = i => 6 + i / (N - 1) * (w - 12), y = v => 4 + (1 - (v - lo) / (hi - lo)) * (H - 10);
+  const s = (usual ? `<rect class="bd" x="0" y="${y(Math.min(hi, usual[1]))}" width="${w}" height="${Math.max(2, y(Math.max(lo, usual[0])) - y(Math.min(hi, usual[1])))}" rx="4"/>` : '')
+    + `<path class="ln" d="${hpPath(vs, x, y)}"/>` + vs.map((v, i) => v === null ? '' : `<circle class="${i === N - 1 ? 'dn' : 'dt'}" cx="${x(i)}" cy="${y(v)}" r="${i === N - 1 ? 4.5 : 2.6}"/>`).join('');
+  return `<div class="hp-card hp-tr"><h4>${title}</h4><b class="big">${now === null ? '—' : fmt(now)}</b><span class="read" data-for="${id}" data-rest="${hpShort(ks[0])} – ${hpShort(k)}">${hpShort(ks[0])} – ${hpShort(k)}</span>
+    ${hpSvg(id, w, H, s, { x0:x(0) - (w-12)/(N-1)/2, x1:x(N-1) + (w-12)/(N-1)/2, n:N, label:`${title}, ${N} days`, read:i => `${hpShort(ks[i])} · ${vs[i] === null ? 'no reading' : fmt(vs[i])}` })}
+    <p>${note} ${band ? '' : usual ? 'The shaded part is your usual range.' : `Your usual range appears after ${HP_LEARN} readings (${n} so far).`}</p></div>`;
+}
+
+/* ---- the page ---- */
+function hpReading(rows, sig, k){
+  const rated = rows.filter(r => r.v !== null && r.status(r.v) !== null), good = rated.filter(r => r.status(r.v) === 1), out = rated.filter(r => r.status(r.v) === -1), mid = rated.filter(r => r.status(r.v) === 0);
+  const nightsN = hpVals(hpDays(k, 28), d => d.asleep).length, off = sig.filter(s => s.off), ready = sig.some(s => s.n >= HP_FLAG);
+  const names = l => l.map((r, i) => i ? r.name.toLowerCase() : r.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  if (!rated.length) return `<h3>Nothing to read yet</h3><p>Wear the band to bed and let the Google Health app on your phone sync. Your first night fills most of this page.</p>`;
+  return `<h3>${good.length} of ${rated.length} in the healthy range</h3>
+    ${nightsN < 7 ? `<p style="margin:8px 0 0">From ${nightsN} night${nightsN === 1 ? '' : 's'} so far, so take it as a first look.</p>` : ''}
+    <ul>${good.length ? `<li class="ok"><b>Going well.</b> ${names(good)}.</li>` : ''}${out.length ? `<li class="no"><b>Work on these.</b> ${names(out)}.</li>` : ''}${mid.length ? `<li class="mid"><b>In between.</b> ${names(mid)}.</li>` : ''}</ul>
+    <h4>Is your body off its normal?</h4>
+    ${ready ? `<p class="hp-off ${off.length > 1 ? 'no' : off.length ? 'mid' : 'ok'}"><b>${off.length ? `${off.length} of 5 signals off your normal` : 'All signals near your normal'}</b>${off.length ? ` ${names(off)}.${off.length > 1 ? ' Common causes: a hard workout, alcohol, stress, short sleep, or getting ill. It can’t tell which.' : ' One alone is often chance.'}` : ' That isn’t a clean bill of health, only no change from your usual.'}</p>`
+      : `<p>Learning your normal: ${nightsN} of ${HP_FLAG} nights. After that this says when your heart, breathing, temperature or oxygen is off <em>your</em> usual.</p><div class="hp-learn">${Array.from({ length:HP_FLAG }, (_, i) => `<i class="${i < nightsN ? 'on' : ''}"></i>`).join('')}</div>`}
+    <dl>${sig.map(s => `<div class="${s.off ? 'off' : ''}"><dt>${s.name}</dt><dd>${s.v === null ? '—' : s.fmt(s.v)}${s.mid !== undefined ? ` <small>usual ${s.fmt(s.mid)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+}
+function hpStages(d, k){
+  // [name, colour, lab average at 18–34, the common band]; the deep band sits lower because a Fitbit tends to undercount it
+  const B = { deep:[21,12,23], rem:[20,15,25], light:[57,50,65] }, fort = hpDays(k, 14);
+  return HL_STAGES.slice(0, 3).map(([id, name, c]) => { const v = hpShare(d, id), vs = hpVals(fort, q => hpShare(q, id)), n = vs.length, avg = n ? hpAvg(vs) : null, [lab, lo, hi] = B[id], M = id === 'light' ? 100 : 50;
+    const flag = n >= 14 && ((id === 'deep' && avg <= 5) || (id === 'rem' && avg >= 41));
+    return `<div class="hp-stage"><div class="hp-row-t"><i style="background:${c}"></i><b>${name}</b><span class="hp-v">${v === null ? '—' : `${Math.round(v)}%`}</span><em>${d[id] != null ? hm(d[id]) : ''}</em></div>
+      <div class="hp-track"><i class="z" style="left:${lo/M*100}%;width:${(hi-lo)/M*100}%"></i>${v === null ? '' : `<i class="m" style="left:${Math.min(100, v/M*100)}%"></i>`}</div>
+      <p>Common: ${lo}–${hi}% · lab average ${lab}%${n > 1 ? ` · your ${n}-night average <b>${Math.round(avg)}%</b>` : ''}${flag ? ' · <b class="no">Outside what experts call healthy</b>' : ''}</p></div>`; }).join('');
+}
+function hpBeds(k){
+  const ks = hpDays(k, 14), rows = ks.map(q => { const d = healthDay(q), a = d ? hpOnset(d) : null; return a === null ? { q } : { q, a, b:a + d.bed, d }; }), have = rows.filter(r => r.d);
+  if (!have.length) return '<p class="isub">No nights yet.</p>';
+  const lo = Math.floor((Math.min(...have.map(r => r.a)) - 20) / 60) * 60, hi = Math.ceil((Math.max(...have.map(r => r.b)) + 20) / 60) * 60, pct = m => (m - lo) / (hi - lo) * 100;
+  const step = hi - lo > 720 ? 180 : 120, ticks = []; for (let m = Math.ceil(lo/step)*step; m <= hi; m += step) ticks.push(m);
+  return `<div class="hp-beds">${rows.map(r => `<div class="hp-bed"><span>${hpDate(r.q).toLocaleDateString('en-GB', { weekday:'short' })} ${hpDate(r.q).getDate()}</span><div>${ticks.map(m => `<s style="left:${pct(m)}%"></s>`).join('')}${r.d ? `<i style="left:${pct(r.a)}%;width:${pct(r.b) - pct(r.a)}%" title="${r.d.from}–${r.d.to}, ${hm(r.d.asleep)} asleep"></i>` : ''}</div><b>${r.d ? hm(r.d.asleep) : '—'}</b></div>`).join('')}
+    <div class="hp-bed ax"><span></span><div>${ticks.map(m => `<u style="left:${pct(m)}%">${hpClock(m)}</u>`).join('')}</div><b></b></div></div>`;
+}
+const hpFact = (v, name, say) => `<div class="hp-fact"><b>${v}</b><span>${name}</span><p>${say}</p></div>`;
+function hpHabits(k){
+  const fort = hpDays(k, 14), on = hpVals(fort, hpOnset), wake = hpVals(fort, d => d.asleep ? hpMin(d.to) : null), slept = hpVals(fort, d => d.asleep ? d.asleep + (d.nap || 0) : null);
+  const debt = slept.length >= 10 ? Math.max(0, slept.reduce((s, m) => s + 480 - m, 0)) : null, mids = [[], []];
+  for (const q of hpDays(k, 28)){ const d = healthDay(q), a = d ? hpOnset(d) : null; if (a !== null) mids[[0,6].includes(hpDate(q).getDay()) ? 1 : 0].push(a + d.bed / 2); }
+  const shift = mids[0].length >= 3 && mids[1].length >= 2 ? hpAvg(mids[1]) - hpAvg(mids[0]) : null, seven = slept.filter(m => m >= 420).length;
+  return hpFact(on.length ? hpClock(hpAvg(on)) : '—', on.length > 2 ? 'usual time asleep' : 'fell asleep', on.length > 6 ? `Moves by about ${Math.round(hpSd(on))} minutes. Within 30 is steady.` : `How steady it is shows after 7 nights (${on.length} so far).`)
+    + hpFact(wake.length ? hpClock(hpAvg(wake)) : '—', wake.length > 2 ? 'usual wake-up' : 'woke up', wake.length > 6 ? `Moves by about ${Math.round(hpSd(wake))} minutes.` : 'A steady wake-up time is the easiest way to steady your sleep.')
+    + hpFact(debt === null ? `${slept.length} of 10` : debt < 30 ? 'None' : hm(debt), debt === null ? 'nights until your sleep shortfall' : 'sleep shortfall, 14 days', debt === null ? 'Adds up how far you fall short of 8 hours a night.' : `Against 8 hours a night, over ${slept.length} nights. An estimate: people need 7 to 9.`)
+    + hpFact(slept.length ? `${seven} of ${slept.length}` : '—', 'nights of 7 hours or more', 'The least experts advise for adults.')
+    + hpFact(shift === null ? '—' : Math.abs(shift) < 5 ? 'None' : `${hm(Math.abs(shift))} ${shift > 0 ? 'later' : 'earlier'}`, 'weekend shift', shift === null ? 'Needs 2 weekend nights and 3 weekday nights.' : 'How far weekend sleep moves from weekdays. Under 1 hour is low, 2 or more is like jet lag.');
+}
+function hpMoves(d, k){
+  const n = (v, u = '') => v == null ? '—' : `${v.toLocaleString()}${u}`, lvl = { POOR:'Poor', FAIR:'Fair', AVERAGE:'Average', GOOD:'Good', VERY_GOOD:'Very good', EXCELLENT:'Excellent' }[d.vo2l];
+  return hpFact(n(d.steps), 'steps', d.dist ? `${(d.dist/1000).toFixed(1)} km.` : 'A Fitbit counts about 1,100 a day too many.')
+    + hpFact(n(d.azm), 'active minutes', d.zt ? `Heart working: ${d.zt[0]} min moderate, ${d.zt[1]} hard, ${d.zt[2]} at peak.` : 'Minutes with your heart working. Hard ones count twice.')
+    + hpFact(n(d.brisk, d.brisk == null ? '' : ' min'), 'brisk walking', '100 or more steps in the minute.')
+    + hpFact(n(d.p30), 'steps a minute, best 30 minutes', 'Your pace when you moved most. Higher went with longer life.')
+    + hpFact(d.sed == null ? '—' : hm(d.sed), 'sitting still', 'No agreed limit. Any movement in between helps.')
+    + hpFact(d.still == null ? '—' : hm(d.still), 'longest stretch without moving', 'While awake with the band on.')
+    + hpFact(d.vo2 == null ? '—' : `${Math.max(0, Math.round(d.vo2 - 5))}–${Math.round(d.vo2 + 5)}`, 'fitness (VO2 max)', d.vo2 == null ? 'Appears once Google has enough to estimate it.' : `${lvl ? `Google calls it ${lvl.toLowerCase()}. ` : ''}Shown as a range: a band can be 10 out.`)
+    + hpFact(d.kcal == null ? '—' : `~${(Math.round(d.kcal/50)*50).toLocaleString()}`, 'calories burned', 'The band’s weakest number. Don’t plan food by it.');
+}
+/* ---- the weekly body check ----
+   Once a week: photos, weight, belly and neck. The tool, its log and the photos live in a private folder on the
+   laptop (server.py, BODYDIR). The numbers and the low-to-highest ranking are copied to _body, so the phone has
+   them too; the photos are never copied, stored or synced: the phone shows a drawn figure instead.
+     _body { goals:[{ body_fat_pct, belly_in, weight_kg }], checks:[{ date, weight_kg, belly_in, neck_in, body_fat_pct, fat_kg, other_kg, …, levels }] }
+   Never a fat percentage on one part of the body: photos can't measure that. Never scored. */
+const BODY_KEY = '_body', BODY = { live:null, asked:false };
+const bodyData = () => BODY.live || DB[BODY_KEY] || {};
+const bodyChecks = () => [...(bodyData().checks || [])].sort((a, b) => a.date < b.date ? -1 : 1);
+const hpMon = k => { const d = hpDate(k); return key(addDays(d, -((d.getDay() + 6) % 7))); };
+/** A check belongs to the week it was done in; a Monday one to the week that just ended. */
+const bodyWeek = date => hpMon(hpDate(date).getDay() === 1 ? key(addDays(hpDate(date), -1)) : date);
+async function bodySync(){
+  if (!SERVED || DEMO) return;
+  try { const r = await fetch('/api/body', { cache:'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.checks || !j.checks.length) return; BODY.live = j; } catch { return; } finally { BODY.asked = true; if (!BODY.live && hpEl.classList.contains('on')) drawHealth(); }
+  bodyKeep(); if (hpEl.classList.contains('on')) drawHealth();
+}
+/** Copy the numbers into the log. Only once the cloud's copy is in (or nobody is signed in), so nothing newer is overwritten. */
+function bodyKeep(){
+  if (!BODY.live || diskHeld || !(CLOUD.ready || CLOUD.state === 'out')) return false;
+  const was = DB[BODY_KEY] || { checks:[] }, had = new Set((was.checks || []).map(c => c.date)), all = {};
+  (was.checks || []).forEach(c => { all[c.date] = c; });
+  BODY.live.checks.forEach(({ pictures, ...c }) => { all[c.date] = c; });
+  const next = { goals:BODY.live.goals && BODY.live.goals.length ? BODY.live.goals : was.goals || [], checks:Object.keys(all).sort().map(d => all[d]) };
+  if (JSON.stringify(next) === JSON.stringify(DB[BODY_KEY])) return true;
+  // a new check is also that day's weigh-in, unless one was typed
+  BODY.live.checks.forEach(c => { if (!had.has(c.date) && DB[c.date] && DB[c.date].weight == null) DB[c.date].weight = c.weight_kg; });
+  DB[BODY_KEY] = next; save(); return true;
+}
+{ let tries = 0; const t = setInterval(() => { if (!BODY.live ? tries > 2 : bodyKeep() || tries > 40) clearInterval(t); tries++; }, 3000); setTimeout(bodySync, 1500); }
+
+const BODY_HEAT = ['', '#FDE096', '#FBB052', '#EC6E2D', '#C41E28'], BODY_WORD = ['', 'low', 'some', 'high', 'highest'];
+/** A drawn figure, the same for everyone: shows the ranking where there are no photos. m:1 is drawn on both sides. */
+const BODY_FIG = {
+  front:[['Neck and chin','M45 27H55L57 37H43Z'], ['Chest','M30 40Q50 35 70 40L69 66Q50 72 31 66Z'], ['Upper belly','M32 68Q50 74 68 68L67 90H33Z'], ['Lower belly','M38 92H62L61 114Q50 119 39 114Z'], ['Love handles','M32 92H36.5L37.5 114L30 109Z',1],
+    ['Upper arms','M28 41Q20 44 19 56L17 88H26L29 62Z',1], ['Forearms','M17 90H26L22 121H14Z',1], ['Thighs','M29.5 112L38 117Q44 121 49 121L48 168H34Q27 140 29.5 112Z',1], ['Lower legs','M35 170H47.5L46 222H38Q31 192 35 170Z',1]],
+  side:[['Neck and chin','M45 27H54L56 38H43Z'], ['Upper back','M43 40H51V77H37Q34 55 43 40Z'], ['Chest','M51 40H57Q68 47 67 66H51Z'], ['Upper belly','M51 68H67.3Q70.5 79 70 90H51Z'], ['Lower belly','M51 92H70Q69 106 61.5 114H51Z'], ['Love handles','M37 79H51V111H36Z'],
+    ['Buttocks','M36 113H50V137H36.5Q28 124 36 113Z'], ['Thighs','M50 116H61.5Q62 142 57 168H42L38 139H50Z'], ['Lower legs','M42 170H56.5L52 222H45Q38 192 42 170Z'], ['Upper arms','M45 43Q50 39 55.5 43L55 79H46Z'], ['Forearms','M46 81H55L54 109H47.5Z']],
+  back:[['Neck and chin','M45 27H55L57 37H43Z'], ['Upper back','M30 40Q50 35 70 40L68 77Q50 81 32 77Z'], ['Lower back','M39 80Q50 82 61 80V102H39Z'], ['Love handles','M32 79H37.5V102H31Z',1], ['Buttocks','M30 104H70L71 126Q60 132 50 127Q40 132 29 126Z'],
+    ['Upper arms','M28 41Q20 44 19 56L17 88H26L29 62Z',1], ['Forearms','M17 90H26L22 121H14Z',1], ['Thighs','M29.5 130Q40 135 49 131L48 168H34Q28 150 29.5 130Z',1], ['Lower legs','M35 170H47.5L46 222H38Q31 192 35 170Z',1]],
+};
+function bodyFigure(pose, lv){
+  const flip = 'transform="translate(100) scale(-1 1)"', foot = pose === 'side' ? '<ellipse class="n" cx="52" cy="228" rx="9" ry="4"/>' : ['', flip].map(t => `<g ${t}><ellipse class="n" cx="41" cy="228" rx="6" ry="4"/><circle class="n" cx="17" cy="127" r="4.5"/></g>`).join('');
+  return `<svg class="hp-fig" viewBox="8 0 84 236" role="img" aria-label="Drawn figure, ${pose}"><ellipse class="n" cx="50" cy="15" rx="10" ry="12.5"/>${foot}${BODY_FIG[pose].map(([n, d, m]) => { const p = t => `<path ${t} d="${d}" fill="${BODY_HEAT[lv[n]] || 'var(--line)'}"/>`; return `<g><title>${n}: ${BODY_WORD[lv[n]] || 'not ranked'}</title>${p('')}${m ? p(flip) : ''}</g>`; }).join('')}${pose === 'side' ? '<circle class="n h" cx="50.7" cy="114" r="4.5"/>' : ''}</svg>`;
+}
+/** Losing more than a kilo a week, measured over two to five weeks and three checks or more. */
+function bodyPace(list){
+  const c = list[list.length - 1], days = o => Math.round((hpDate(c.date) - hpDate(o.date)) / 864e5), span = list.filter(o => days(o) >= 14 && days(o) <= 36);
+  if (list.length < 3 || !span.length) return 0;
+  const o = span[0], r = (o.weight_kg - c.weight_kg) / days(o) * 7; return r > 1 ? r : 0;
+}
+const hpSigned = (v, d) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
+function hpBodyCheck(wk, isNow){
+  const all = bodyChecks(), mine = all.filter(c => bodyWeek(c.date) === wk), c = mine[mine.length - 1] || (isNow ? all.filter(x => bodyWeek(x.date) < wk).pop() : null);
+  if (!all.length) return { c:null, html:'' };
+  if (!c) return { c:null, html:`<section class="hp-card"><h4>Body check</h4><p class="isub" style="margin:0">No check this week. ${all[0].date > key(addDays(hpDate(wk), 6)) ? `Your first was on ${hpShort(all[0].date)}.` : 'Any day from Friday to Monday counts.'}</p></section>` };
+  const upto = all.filter(x => x.date <= c.date), p = upto.filter(x => bodyWeek(x.date) < bodyWeek(c.date)).pop(), late = !mine.length;
+  const vs = p ? (bodyWeek(p.date) === key(addDays(hpDate(bodyWeek(c.date)), -7)) ? 'on the week before' : `since ${hpShort(p.date)}`) : '';
+  const stat = (name, f, u, cls = '') => { const dv = p ? Math.round((c[f] - p[f]) * 10) / 10 : null; return `<div${cls}><span>${name}</span><b>${c[f].toFixed(1)}<small>${u}</small></b><em>${dv === null ? 'Starting point' : dv === 0 ? `Same as ${p && vs.startsWith('since') ? hpShort(p.date) : 'the week before'}` : `${hpSigned(dv, 1)}${u === '%' ? ' points' : u} ${vs}`}</em></div>`; };
+  const goal = (bodyData().goals || []).find(g => g.body_fat_pct < c.body_fat_pct - .05), pace = bodyPace(upto), lv = c.levels, live = !!(BODY.live && (BODY.live.checks.find(x => x.date === c.date) || {}).pictures);
+  const by = n => Object.keys(lv || {}).filter(a => lv[a] === n).map(a => a.toLowerCase()), join = l => l.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const moved = p && p.levels && lv ? Object.keys(lv).filter(a => p.levels[a] && p.levels[a] !== lv[a]).map(a => `${a.toLowerCase()} ${BODY_WORD[p.levels[a]]} to ${BODY_WORD[lv[a]]}`) : null;
+  return { c, html:`<section class="hp-week"><div class="hp-card"><div class="hp-ch"><h4 style="margin:0">Body check, ${hpDate(c.date).toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' })}</h4>${late ? '<span class="read">This week’s isn’t in yet: Friday to Monday</span>' : ''}</div>
+      <div class="hp-stats">${stat('Body fat, whole body', 'body_fat_pct', '%', ' class="lead"')}${stat('Weight', 'weight_kg', ' kg')}${stat('Belly', 'belly_in', ' in')}${stat('Neck', 'neck_in', ' in')}</div>
+      ${pace ? `<p class="warn" style="margin:14px 0 0">You’re losing about ${pace.toFixed(1)} kg a week. That’s faster than is good for you. Eat regular meals, and talk to a doctor if it carries on or you’re eating very little.</p>` : ''}
+      ${goal ? `<div class="hp-goal"><b>Next step: ${goal.body_fat_pct}%</b><span>belly about ${goal.belly_in} in (${Math.max(0, c.belly_in - goal.belly_in).toFixed(1)} to go), weight about ${Math.round(goal.weight_kg)} kg</span></div>` : ''}
+      <p class="isub">An estimate from your belly, neck and height, give or take 4 points. Half an inch on the belly moves it by about 0.7, so follow the weeks. Around 0.5 kg a week is a good pace.</p></div>
+    <div class="hp-card">${lv || live ? `<div class="hp-pics">${['front', 'side', 'back'].map(v => `<figure>${live ? `<img src="/api/body/${c.date}/${v}.webp" alt="Your ${v} photo, coloured by the ranking">` : SERVED && !DEMO ? `<div class="hp-gone">${BODY.asked ? 'Photo not on this laptop' : ''}</div>` : bodyFigure(v, lv || {})}<figcaption>${v[0].toUpperCase() + v.slice(1)}</figcaption></figure>`).join('')}</div>
+      <div class="hp-heat">${[1, 2, 3, 4].map(n => `<span><i style="background:${BODY_HEAT[n]}"></i>${BODY_WORD[n][0].toUpperCase() + BODY_WORD[n].slice(1)}</span>`).join('')}</div>
+      <p class="isub">${lv ? `<b>Most fat:</b> ${join(by(4)) || 'none ranked highest'}${by(3).length ? `, then ${join(by(3))}` : ''}. ` : ''}${moved ? (moved.length ? `Changed: ${moved.join('; ')}. ` : 'No area changed since the last check. ') : ''}Ranked by eye, not measured.${live || (SERVED && !DEMO) ? '' : ' A drawn figure: your photos stay on your laptop.'}</p>` : '<p class="isub" style="margin:0">No pictures ranked for this check.</p>'}</div></section>` };
+}
+/** Parts of a whole as a ring, with a legend that carries the numbers. */
+function hpRing(parts, big, small, label){
+  const R = 46, C = 2 * Math.PI * R, sum = parts.reduce((s, p) => s + p.v, 0); let at = 0;
+  return `<div class="hp-ring"><svg viewBox="0 0 120 120" role="img" aria-label="${escHtml(label)}">${parts.map(p => { const l = p.v / sum * C, s = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${p.c}" stroke-width="15" stroke-dasharray="${Math.max(0, l - 2).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 60 60)"><title>${p.n} ${p.t}</title></circle>`; at += l; return s; }).join('')}<text x="60" y="${small ? 61 : 66}" class="b">${big}</text>${small ? `<text x="60" y="75">${small}</text>` : ''}</svg>
+    <dl>${parts.map(p => `<div><dt><i style="background:${p.c}"></i>${p.n}</dt><dd>${p.t}${p.s ? `<small>${p.s}</small>` : ''}</dd></div>`).join('')}</dl></div>`;
+}
+function hpGoalChart(c, w){
+  const all = bodyChecks().filter(x => x.date <= c.date), goals = bodyData().goals || [], first = bodyWeek(all[0].date), wkOf = d => Math.round((hpDate(bodyWeek(d)) - hpDate(first)) / 6048e5);
+  const now = wkOf(c.date), N = Math.max(12, now + 4), at = {}; all.forEach(x => { at[wkOf(x.date)] = x; });
+  const vals = [...all.map(x => x.body_fat_pct), ...goals.map(g => g.body_fat_pct)], lo = Math.min(...vals) - 1.5, hi = Math.max(...vals) + 1.5, H = 150, L = 34, x = i => L + 6 + i / (N - 1) * (w - L - 14), y = v => 6 + (1 - (v - lo) / (hi - lo)) * (H - 30);
+  const pts = Object.keys(at).map(Number).sort((a, b) => a - b);
+  const s = goals.map(g => `<line class="lim" x1="${L}" x2="${w}" y1="${y(g.body_fat_pct)}" y2="${y(g.body_fat_pct)}"/><text class="ax" x="0" y="${y(g.body_fat_pct) + 4}">${g.body_fat_pct}%</text>`).join('')
+    + `<path class="ln" d="${pts.map((i, j) => `${j ? 'L' : 'M'}${x(i).toFixed(1)} ${y(at[i].body_fat_pct).toFixed(1)}`).join('')}"/>` + pts.map(i => `<circle class="${i === now ? 'dn' : 'dt'}" cx="${x(i)}" cy="${y(at[i].body_fat_pct)}" r="${i === now ? 4.5 : 3}"/>`).join('')
+    + `<text class="ax" x="${x(0) - 6}" y="${H - 3}">${hpShort(key(addDays(hpDate(first), 6)))}</text><text class="ax" x="${w}" y="${H - 3}" text-anchor="end">${hpShort(key(addDays(hpDate(first), (N - 1) * 7 + 6)))}</text>`;
+  const half = (w - L - 14) / (N - 1) / 2;
+  return hpSvg('goal', w, H, s, { x0:x(0) - half, x1:x(N - 1) + half, n:N, foot:20, label:'Body fat by week, with the steps to aim for', read:i => at[i] ? `${hpShort(at[i].date)} · ${at[i].body_fat_pct.toFixed(1)}% · ${at[i].weight_kg} kg` : `Week to ${hpShort(key(addDays(hpDate(first), i * 7 + 6)))} · no check` });
+}
+
+/* ---- the week ---- */
+const hpWeekDays = wk => Array.from({ length:7 }, (_, i) => key(addDays(hpDate(wk), i)));
+const HP_WEEKLY = [
+  { n:'Sleep a night', get:d => d.asleep, fmt:hm, dif:hm, least:10, unit:'night' },
+  { n:'Resting heart rate', get:d => d.rhr, fmt:v => `${Math.round(v)} bpm`, dif:v => `${v.toFixed(1)} bpm`, least:1.5, unit:'day' },
+  { n:'Heart rate variability', get:d => d.hrv, fmt:v => `${Math.round(v)} ms`, dif:v => `${Math.round(v)} ms`, least:3, unit:'night' },
+  { n:'Steps a day', get:d => d.steps, fmt:v => Math.round(v).toLocaleString(), dif:v => Math.round(v).toLocaleString(), least:500, unit:'full day', whole:1 },
+  { n:'Active minutes a day', get:d => d.azm, fmt:v => `${Math.round(v)} min`, dif:v => `${Math.round(v)} min`, least:4, unit:'full day', whole:1 },
+];
+function hpWeekVals(wk, m){ const k0 = key(today()), since = (DB[HL_KEY] || {}).since; return hpVals(hpWeekDays(wk).filter(q => q <= k0 && !(m.whole && (q === k0 || q === since))), m.get); }
+function hpAverages(wk){
+  const old = key(addDays(hpDate(wk), -7));
+  return `<section class="hp-avgs">${HP_WEEKLY.map(m => { const a = hpWeekVals(wk, m), b = hpWeekVals(old, m), v = a.length ? hpAvg(a) : null, was = b.length ? hpAvg(b) : null, dv = v !== null && was !== null ? v - was : null;
+    return `<div class="hp-card"><span>${m.n}</span><b class="big">${v === null ? '—' : m.fmt(v)}</b><em>${v === null ? (m.whole ? 'No full day yet' : 'Nothing yet') : dv === null ? 'No week before to compare' : Math.abs(dv) < m.least ? 'About the same as the week before' : `${dv > 0 ? '▲' : '▼'} ${m.dif(Math.abs(dv))} ${dv > 0 ? 'more' : 'less'} than the week before`}</em><small>${a.length} ${m.unit}${a.length === 1 ? '' : 's'}${was === null ? '' : ` · before: ${m.fmt(was)}`}</small></div>`; }).join('')}</section>`;
+}
+function hpWeekStages(wk){
+  const share = (w, id) => hpVals(hpWeekDays(w), d => hpShare(d, id)), old = key(addDays(hpDate(wk), -7)), n = share(wk, 'deep').length; if (!n) return '<p class="isub" style="margin:0">No nights yet this week.</p>';
+  return hpRing(HL_STAGES.slice(0, 3).map(([id, name, c]) => { const v = hpAvg(share(wk, id)), b = share(old, id); return { v, c, n:name, t:`${Math.round(v)}%`, s:b.length ? `before ${Math.round(hpAvg(b))}%` : '' }; }), hm(hpAvg(hpWeekVals(wk, HP_WEEKLY[0]))), 'a night', 'Average sleep stages this week');
+}
+function hpDayTabs(wk, k){
+  const k0 = key(today());
+  return `<div class="hp-days" role="group" aria-label="Day">${hpWeekDays(wk).map(q => { const d = healthDay(q), on = q === k; return `<button type="button" data-day="${q}" aria-pressed="${on}" ${q > k0 ? 'disabled' : ''}><b>${hpDate(q).toLocaleDateString('en-GB', { weekday:'short' })}</b><span>${hpDate(q).getDate()}</span><small>${q > k0 ? '' : d && d.asleep ? hm(d.asleep) : '—'}</small></button>`; }).join('')}</div>`;
+}
+
+function drawHealth(){
+  const h = DB[HL_KEY] || {}, k0 = key(today()), k = HP.day || k0, wk0 = hpMon(k0), wk = HP.week || wk0, isNow = wk === wk0, kw = isNow ? k0 : key(addDays(hpDate(wk), 6)), d = healthDay(k) || {}, raw = healthRaw(k), e = DB[k], isToday = k === k0;
+  const at = hpBody.scrollTop, inner = Math.min(1240, hpBody.clientWidth - (PHONE ? 28 : 56)), wide = inner > 900;
+  HP.charts = {};
+  document.getElementById('hpMeta').textContent = !h.connected ? 'Disconnected' : h.synced ? `${PHONE ? 'Synced' : 'Last new data'} ${h.synced.slice(0,10) === k0 ? '' : hpShort(h.synced.slice(0,10)) + ', '}${h.synced.slice(11)}` : 'Waiting for the first numbers';
+  document.getElementById('hpDay').textContent = isNow ? 'This week' : wk === key(addDays(hpDate(wk0), -7)) ? 'Last week' : `${hpShort(wk)} – ${hpShort(kw)}`;
+  document.getElementById('hpNext').disabled = isNow; document.getElementById('hpPrev').disabled = ![...Object.keys(h.days || {}).map(hpMon), ...bodyChecks().map(c => bodyWeek(c.date))].some(q => q < wk);
+  const body = hpBodyCheck(wk, isNow), rows = hpRows(kw), sig = HP_SIGNALS.map(s => hpSignal(s, kw)), typed = d.asleep && e && e.sleep != null && isToday && e.sleep !== d.auto;
+  const cols = wide ? 3 : inner > 560 ? 2 : 1, tw = Math.floor((inner - (cols - 1) * 14) / cols) - 34;
+  const chartW = wide ? Math.floor((inner - 14) * .66) - 36 : inner - (PHONE ? 30 : 36);
+  const night = raw.night, c3 = body.c ? cols : Math.min(cols, 1), dayName = hpDate(k).toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' });
+  hpBody.innerHTML = `<div class="hp-in">
+    ${h.connected ? '' : `<div class="hp-card"><p class="warn" style="margin:0">${escHtml(h.error || 'Google Health isn’t connected yet.')}</p></div>`}
+    <h3 class="hp-h first">${isNow ? 'This week' : 'Week'}, ${hpShort(wk)} – ${hpShort(key(addDays(hpDate(wk), 6)))}</h3>
+    ${body.html}
+    ${hpAverages(wk)}
+    <section class="hp-trends hp-pies" style="--c:${c3}">
+      ${body.c ? `<div class="hp-card"><h4>What your weight is made of</h4>${hpRing([{ v:body.c.fat_kg, c:'var(--ink-2)', n:'Fat', t:`${body.c.fat_kg} kg` }, { v:body.c.other_kg, c:'var(--line-2)', n:'Everything else', t:`${body.c.other_kg} kg`, s:'muscle, bone, water' }], `${body.c.weight_kg}`, 'kg', 'Fat and everything else in your weight')}</div>
+      <div class="hp-card"><div class="hp-ch" style="margin-bottom:6px"><h4 style="margin:0">Body fat, week by week</h4><span class="read" data-for="goal" data-rest="Dashed: your steps">Dashed: your steps</span></div>${hpGoalChart(body.c, tw)}</div>` : ''}
+      <div class="hp-card"><h4>Average sleep stages</h4>${hpWeekStages(wk)}</div>
+    </section>
+    <section class="hp-top" style="margin-top:14px"><div class="hp-card hp-read">${hpReading(rows, sig, kw)}</div>
+      <div class="hp-card hp-stand"><h3>Where you stand</h3><p class="lead">The green part is the healthy range, the mark is you${isNow ? ', over the last 7 days' : `, over the 7 days to ${hpShort(kw)}`}.</p>
+        <div class="hp-groups">${['Sleep', 'Heart and body', 'Movement'].map(g => `<div><h4>${g}</h4>${rows.filter(r => r.group === g).map(hpGauge).join('')}</div>`).join('')}</div></div></section>
+    <h3 class="hp-h">Day by day</h3>
+    ${hpDayTabs(wk, k)}
+    <h3 class="hp-h sub">${dayName}: ${isToday ? 'last night' : 'the night before'}</h3>
+    <section class="hp-two">${d.asleep ? `<div class="hp-card"><div class="hp-ch"><b class="big">${hm(d.asleep)}</b><span>${d.from}–${d.to}${d.nap ? ` · and a ${hm(d.nap)} nap` : ''}</span>${night && (night.stages || night.hr) ? `<span class="read" data-for="night" data-rest="${PHONE ? 'Touch' : 'Point at'} the chart to read it">${PHONE ? 'Touch' : 'Point at'} the chart to read it</span>` : ''}</div>
+        ${night && (night.stages || night.hr) ? hpNightChart(night, chartW) : `<div class="hl-stages">${HL_STAGES.filter(([id]) => d[id] > 0).map(([id, n, c]) => `<i style="flex:${d[id]};background:${c}" title="${n} ${hm(d[id])}"></i>`).join('')}</div><p class="isub">The minute-by-minute picture is kept for 14 days${isToday ? ' and comes in a few minutes after the sleep' : ''}.</p>`}
+        ${typed ? `<p class="isub">You typed ${e.sleep} h for today, so that’s what counts in the score.</p>` : ''}</div>
+      <div class="hp-card"><h4>Sleep stages</h4>${hpStages(d, k)}
+        <div class="hp-mini">${[[d.wakes, 'long wake-ups', '0–1 is good'], [d.hrlo && `${d.hrlo} bpm`, 'lowest heart rate', d.hrloAt ? `at ${d.hrloAt}` : ''], [d.hrs && `${Math.round(d.hrs)} bpm`, 'average asleep', d.nrem ? `${d.nrem} outside REM` : ''], [d.br && d.br.some(Boolean) && d.br.map(v => v ? v.toFixed(0) : '–').join(' / '), 'breaths a minute', 'deep / light / REM']].filter(x => x[0] != null && x[0] !== false).map(([v, n, s]) => `<div><b>${v}</b><span>${n}</span><small>${s}</small></div>`).join('')}</div>
+        <p class="isub">One night can be out by an hour per stage, so read the averages, not the night.</p></div>`
+      : `<div class="hp-card"><p style="margin:0">No sleep recorded${isToday ? ' for last night yet. It comes in once the Google Health app on your phone has synced with the band.' : ' that night.'}</p></div>`}</section>
+    <h3 class="hp-h sub">${dayName}: movement</h3>
+    <section class="hp-card"><div class="hp-ch"><h4 style="margin:0">Heart rate and steps</h4><span class="read" data-for="day" data-rest=""></span></div>
+      ${raw.hr || raw.st ? hpDayChart(raw, d, k, inner - (PHONE ? 30 : 36)) : '<p class="isub">No minute-by-minute data for this day. It is kept for 14 days.</p>'}
+      <div class="hp-facts">${hpMoves(d, k)}</div></section>
+    <h3 class="hp-h">Over the last weeks</h3>
+    <section class="hp-two"><div class="hp-card"><h4>When you slept, last 14 nights</h4>${hpBeds(kw)}</div><div class="hp-card hp-facts one">${hpHabits(kw)}</div></section>
+    <section class="hp-trends" style="margin-top:14px;--c:${cols}">
+      ${hpTrend('t1', 'Resting heart rate', kw, q => q.rhr, v => `${Math.round(v)} bpm`, tw, { note:'Moves by about 3 a day for no reason.' })}
+      ${hpTrend('t2', 'Heart rate variability', kw, q => q.hrv, v => `${Math.round(v)} ms`, tw, { note:'Follow the weeks, not the day.' })}
+      ${hpTrend('t3', 'Heart rate asleep', kw, q => q.hrs, v => `${Math.round(v)} bpm`, tw, { note:'Alcohol and illness tend to push it up.' })}
+      ${hpTrend('t4', 'How much your heart slows at night', kw, hpDip, v => `${Math.round(v)}%`, tw, { note:'Against the day before.' })}
+      ${hpTrend('t5', 'Breathing asleep', kw, q => q.breath, v => `${v.toFixed(1)} /min`, tw, { note:'The steadiest signal: 3 above your usual is rare.' })}
+      ${hpTrend('t6', 'Skin temperature', kw, q => q.tskin, v => `${v > 0 ? '+' : ''}${v.toFixed(1)} °C`, tw, { note:'Against your 30-day normal. Not a fever check.' })}
+    </section>
+    <section class="hp-trends" style="margin-top:14px;--c:${cols}">
+      ${hpTrend('t7', 'Steps', kw, q => q.steps, v => Math.round(v).toLocaleString(), tw, { zero:true, note:'Shaded from 7,000, where most of the benefit is reached.', band:[7000, 10000] })}
+      ${hpTrend('t8', 'Active minutes', kw, q => q.azm, v => `${Math.round(v)} min`, tw, { zero:true, note:'About 22 a day makes 150 a week.' })}
+      ${hpTrend('t9', 'Longest stretch without moving', kw, q => q.still, hm, tw, { zero:true, note:'Awake, with the band on.' })}
+    </section>
+    <section class="hp-card hp-trust"><h4>How far to trust these numbers</h4>
+      <p><b>Good:</b> time asleep on average, resting heart rate, breathing, steps. <b>Follow the trend only:</b> heart rate variability, sleep stages, skin temperature. <b>Weak:</b> blood oxygen, calories. These come from tests of older Fitbits; nobody has published an independent test of the Fitbit Air yet.</p>
+      <p>Ranges come from the AASM, the National Sleep Foundation, the WHO and large studies of adults, most of them older than you may be. There is no overall score because its weights would be made up. Only sleep hours count toward your kERNAL score, on its own ${SLEEP_LO}–${SLEEP_HI} hour window.</p>
+      <p>This is not a diagnosis, and a quiet page doesn’t rule anything out. For chest pain, fainting, bad breathlessness or blue lips, get help at once, whatever the band says.</p></section>
+  </div>`;
+  hpBody.scrollTop = at;
 }
 function openHealth(){
-  const h = DB[HL_KEY] || {}, k0 = key(today()), t = healthDay(k0) || {}, e = DB[k0];
-  document.getElementById('infoKicker').textContent = 'Fitbit';
-  document.getElementById('infoTitle').textContent  = 'Health';
-  document.getElementById('infoMeta').textContent   = h.synced
-    ? `Synced ${h.synced.slice(11)}${h.synced.slice(0,10) === k0 ? '' : ' on ' + h.synced.slice(0,10)} · checked every 5 minutes`
-    : 'Waiting for the first numbers from Google Health';
-  const days = []; for (let i = 13; i >= 0; i--) days.push(key(addDays(today(), -i)));
-  const stages = HL_STAGES.filter(([id]) => t[id] > 0), all = stages.reduce((s, [id]) => s + t[id], 0);
-  const numb = (v, unit, name) => `<div><b>${v == null ? '—' : v.toLocaleString()}${v == null ? '' : ` <small>${unit}</small>`}</b><span>${name}</span></div>`;
-  const typed = t.asleep && e && e.sleep != null && e.sleep !== t.auto;
-  document.getElementById('infoBody').innerHTML = `<div id="hlPane">
-    ${h.connected ? '' : `<div class="ibox"><p class="warn" style="margin:0">${escHtml(h.error || 'Google Health isn’t connected yet.')}</p></div>`}
-    <div class="ibox"><h4>Last night</h4>
-      ${t.asleep ? `<div class="duo-big"><div><b>${hm(t.asleep)}</b><span>asleep · ${t.from}–${t.to}</span></div></div>
-        ${stages.length > 1 ? `<div class="hl-stages">${stages.map(([id, n, c]) => `<i style="flex:${t[id]/all};background:${c}" title="${n} ${hm(t[id])}"></i>`).join('')}</div>
-        <div class="hl-legend">${stages.map(([id, n, c]) => `<div><i style="background:${c}"></i>${n}<b>${hm(t[id])}</b></div>`).join('')}</div>` : ''}
-        <div class="isub">${typed ? `You typed ${e.sleep} h for today, so that’s what counts.` : 'Filled into today’s Sleep row by itself. Type a number there and yours counts instead.'}</div>`
-      : `<div class="isub" style="margin:0">No sleep for today yet. It comes in once the Google Health app on your phone has synced with the band.</div>`}</div>
-    <div class="ibox"><h4>Today</h4><div class="hl-nums">
-      ${numb(t.steps, '', 'steps')}${numb(t.rhr, 'bpm', 'resting heart')}${numb(t.hrv, 'ms', 'heart variability')}
-      ${numb(t.spo2, '%', 'blood oxygen')}${numb(t.breath, '/min', 'breathing')}</div></div>
-    <div class="ibox"><h4>Last 14 days</h4>
-      ${hlTrend('Sleep', days, d => d.asleep, hm, { top:540, band:[SLEEP_LO*60, SLEEP_HI*60] })}
-      ${hlTrend('Resting heart rate', days, d => d.rhr, v => `${Math.round(v)} bpm`, { dots:true })}
-      ${hlTrend('Steps', days, d => d.steps, v => Math.round(v).toLocaleString())}
-      <div class="duo-axis"><span>${(d0 => d0.getDate() + ' ' + MONTHS[d0.getMonth()].slice(0,3))(addDays(today(), -13))}</span><span>Today</span></div>
-      <div class="isub">The green band is your ${SLEEP_LO}–${SLEEP_HI} h sleep window. Only sleep counts toward the score.</div></div>
-  </div>`;
-  const read = ev => { const plot = ev.target.closest('.hl-plot'); if (!plot) return; const out = plot.previousElementSibling.querySelector('span'), c = ev.target.closest('.hl-col');
-    out.textContent = ev.type !== 'mouseout' && c ? c.dataset.tip : out.dataset.rest; };
-  const pane = document.getElementById('hlPane'); ['mouseover', 'mouseout', 'click'].forEach(n => pane.addEventListener(n, read));
-  infoScrim.classList.add('on'); infoPanel.classList.add('on');
-  document.body.style.overflow = 'hidden';
+  if (hpEl.classList.contains('on')) return;
+  HP.day = HP.week = null; hpBody.scrollTop = 0; bodySync();
+  hpScrim.classList.add('on'); hpEl.classList.add('on'); document.body.style.overflow = 'hidden';
+  drawHealth(); hpBody.scrollTop = 0;
 }
+function closeHealth(){
+  if (hpEl.contains(document.activeElement)) document.activeElement.blur();
+  hpScrim.classList.remove('on'); hpEl.classList.remove('on');
+  if (!sheet.classList.contains('on')) document.body.style.overflow = '';
+}
+/** A week back or forward. It opens on its last day with numbers (this week: today). */
+function hpStep(n){
+  const wk0 = hpMon(key(today())), wk = key(addDays(hpDate(HP.week || wk0), n * 7)); if (wk > wk0) return;
+  HP.week = wk === wk0 ? null : wk; HP.day = wk === wk0 ? null : hpWeekDays(wk).reverse().find(healthDay) || key(addDays(hpDate(wk), 6)); drawHealth();
+}
+hpBody.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-day]'); if (!t) return;
+  HP.day = t.dataset.day === key(today()) ? null : t.dataset.day; drawHealth(); hpBody.querySelector(`[data-day="${t.dataset.day}"]`).focus({ preventScroll:true });
+});
+// a photo that can't be read says so; on the laptop a drawn figure never stands in for you
+hpBody.addEventListener('error', ev => { if (ev.target.matches && ev.target.matches('.hp-pics img') && BODY.live){ BODY.live.checks.forEach(c => { if (ev.target.src.includes(c.date)) c.pictures = false; }); drawHealth(); } }, true);
+// pointing at (or touching) a chart moves its line and reads that moment out
+function hpPoint(ev){
+  const svg = ev.target.closest('.hp-svg'); if (!svg) return;
+  const c = HP.charts[svg.dataset.chart], out = hpBody.querySelector(`.read[data-for="${svg.dataset.chart}"]`); if (!c || !out) return;
+  if (ev.type === 'pointerout'){ if (svg.contains(ev.relatedTarget) || ev.pointerType === 'touch') return; out.textContent = out.dataset.rest; svg.querySelector('.cross').classList.remove('on'); return; }
+  const i = Math.max(0, Math.min(c.n - 1, Math.floor((ev.clientX - svg.getBoundingClientRect().left - c.x0) / (c.x1 - c.x0) * c.n)));
+  svg.querySelector('.cross').classList.add('on'); svg.querySelector('.cross').setAttribute('transform', `translate(${(9 + c.x0 + (i + .5) / c.n * (c.x1 - c.x0)).toFixed(1)})`);
+  out.textContent = c.read(i);
+}
+['pointermove', 'pointerdown', 'pointerout'].forEach(n => hpBody.addEventListener(n, hpPoint));
 document.getElementById('hlTile').addEventListener('click', openHealth);
+document.getElementById('hpClose').addEventListener('click', closeHealth); hpScrim.addEventListener('click', closeHealth);
+document.getElementById('hpPrev').addEventListener('click', () => hpStep(-1)); document.getElementById('hpNext').addEventListener('click', () => hpStep(1));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && hpEl.classList.contains('on')) closeHealth(); });
+{ let t, was = 0; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (hpEl.classList.contains('on') && hpBody.clientWidth !== was){ was = hpBody.clientWidth; drawHealth(); } }, 120); }); }
 
 /* ============================================================
    STICKY NOTES — free text on the left rail, outside the score

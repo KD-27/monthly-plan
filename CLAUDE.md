@@ -43,12 +43,14 @@ features, scoring, and folder layout. This file is the rules for changing it saf
   before it); rank rules changed on a date apply only from that date.
 - Money never enters the score. All money entry and reading lives in the 🏦 drawer.
 - Charts: validated categorical colours only (see `FIN_COLORS`); no dual axes.
+- Body-check photos are private: only `server.py` reads them, from a folder outside this repo. Never commit, store in `DB`, sync or publish them, and test with made-up pictures (`KERNAL_BODY`). Never show a fat percentage for one body area.
+- Health page: no overall 0–100 score, no grading of one night's sleep stages, and every range says whether it is expert advice, typical, or the user's own normal.
 - Two themes: light (the original) and dark (`:root[data-theme="dark"]`). Style with the CSS
   variables (`--surface`, `--ink`, `--good-ink`, `--hover`, `--on-ink`, …), not fixed hex; anything
   that must carry its own colour needs a matching rule in the DARK THEME block. Check both.
 
 ## Code gotchas
-- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards`, `_duolingo`, `_health` and `_prefs`.
+- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards`, `_duolingo`, `_health`, `_healthraw` (14 days of Fitbit curves), `_body` (weekly body checks: numbers and ranking) and `_prefs`.
 - Bank texts (`_sms`) are counted in two places that must agree: `smsEffect`/`smsAnswer` in index.html and
   `effects()` in `instinct-bridge/src/money-texts.js`. Change both together. So are the spending categories:
   `SPEND_CATS`/`CAT_RULES`/`cashSplitAdd` in index.html and their copies in `money-texts.js`.

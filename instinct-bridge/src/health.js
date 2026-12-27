@@ -10,7 +10,8 @@
 
    Syncing (cron, every 5 minutes): _health = { connected, since, synced, error?, days:{
      'YYYY-MM-DD': { asleep, bed, from, to, deep, light, rem, awake   (minutes; from/to HH:MM)
-                     rhr, hrv, spo2, breath, steps, auto } } }
+                     rhr, hrv, hrvd, nrem, spo2, breath, steps, auto } } }   (hrvd: HRV in deep sleep; nrem: heart rate outside REM)
+   health-detail.js adds the numbers worked out from the raw streams, and the curves in _healthraw.
    A night belongs to the day it ends on. Today's sleep_hours is filled in from it, unless a
    number was typed by hand; `auto` is the number this sync last put there. Only today is
    ever filled — a locked day is never touched. The other numbers are only for looking at.
@@ -23,10 +24,11 @@ const SCOPE = 'https://www.googleapis.com/auth/googlehealth.';
 const SCOPES = ['sleep.readonly', 'activity_and_fitness.readonly', 'health_metrics_and_measurements.readonly'].map(s => SCOPE + s);
 const KEEP_DAYS = 120, FIRST_LOOK = 14;
 
-const pad = n => String(n).padStart(2, '0');
-const num = v => (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? undefined : Number(v);
-const shift = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const ymd = d => d && d.year ? `${d.year}-${pad(d.month)}-${pad(d.day)}` : null;
+export const pad = n => String(n).padStart(2, '0');
+export const num = v => (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? undefined : Number(v);
+export const shift = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export const ymd = d => d && d.year ? `${d.year}-${pad(d.month)}-${pad(d.day)}` : null;
+export const civil = k => { const [year, month, day] = k.split('-').map(Number); return { date: { year, month, day } }; };
 const enc = new TextEncoder();
 const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -110,7 +112,7 @@ export async function healthCallback(request, env, url, makeContext, change, sam
 
 /* ---- reading Google Health ---- */
 let cached = null;
-async function accessToken(ctx){
+export async function accessToken(ctx){
   if (cached && cached.until > Date.now()) return cached.token;
   const box = await ctx.fs.getMeta('health-auth');
   if (!box) return null;
@@ -120,7 +122,7 @@ async function accessToken(ctx){
   cached = { token: t.access_token, until: Date.now() + ((t.expires_in || 3600) - 300) * 1000 };
   return cached.token;
 }
-async function ask(token, path, { filter, body } = {}){
+export async function ask(token, path, { filter, body } = {}){
   const out = []; let pageToken = '';
   for (let i = 0; i < 6; i++){
     const u = new URL(`${API}/dataTypes/${path}`);
@@ -149,7 +151,7 @@ export function readSleep(p, offsetMin){
   const asleep = num(sum.minutesAsleep) ?? (num(sum.minutesAwake) !== undefined ? bed - num(sum.minutesAwake) : undefined);
   if (!(asleep > 0)) return null;
   const m = s.metadata || {};
-  return { day: b.toISOString().slice(0, 10), utcDay: new Date(i.endTime).toISOString().slice(0, 10), main: !!(m.mainSleep || m.main), startHour: a.getUTCHours(),
+  return { p, day: b.toISOString().slice(0, 10), utcDay: new Date(i.endTime).toISOString().slice(0, 10), main: !!(m.mainSleep || m.main), startHour: a.getUTCHours(),
     v: { asleep, bed, from: clock(a), to: clock(b), deep: stage.deep, light: stage.light, rem: stage.rem, awake: stage.awake ?? num(sum.minutesAwake) } };
 }
 /** The night that ended on each day: Google's main sleep, or the longest one. A short daytime nap is not a night. */
@@ -177,7 +179,6 @@ export async function syncHealth(ctx, change, blankDay, stamp){
   // the last two days, or further back when the phone hadn't synced for a while
   const oldest = shift(ctx.today, -(FIRST_LOOK - 1)), since = now.synced ? shift(now.synced.slice(0, 10), -2) : oldest;
   const today = ctx.today, from = since > oldest ? since : oldest, to = shift(today, 1);
-  const civil = k => { const [year, month, day] = k.split('-').map(Number); return { date: { year, month, day } }; };
   const range = (name, a = from, b = to) => `${name} >= "${a}" AND ${name} < "${b}"`;
   const daily = (type, field) => ask(token, `${type}/dataPoints`, { filter: range(`${type.replace(/-/g, '_')}.date`, shift(from, -1), to) })
     .then(ps => Object.fromEntries(ps.map(p => p[field]).filter(x => x && ymd(x.date)).map(x => [ymd(x.date), x])));
@@ -201,7 +202,8 @@ export async function syncHealth(ctx, change, blankDay, stamp){
     for (let k = from; k <= today; k = shift(k, 1)){
       const s = got.sleep[k], pick = (o, f) => num(o && o[f]);
       const found = { ...(s ? s.v : {}), steps: num(got.steps[k]), rhr: pick(got.rhr[k], 'beatsPerMinute'),
-        hrv: round1(pick(got.hrv[k], 'averageHeartRateVariabilityMilliseconds')), breath: round1(pick(got.breath[k], 'breathsPerMinute')),
+        hrv: round1(pick(got.hrv[k], 'averageHeartRateVariabilityMilliseconds')), hrvd: round1(pick(got.hrv[k], 'deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds')),
+        nrem: pick(got.hrv[k], 'nonRemHeartRateBeatsPerMinute'), breath: round1(pick(got.breath[k], 'breathsPerMinute')),
         spo2: round1(pick(s && got.spo2[s.utcDay], 'averagePercentage')) };              // blood oxygen is dated by the UTC day the sleep ended
       for (const f in found) if (found[f] === undefined) delete found[f];
       if (Object.keys(found).length) h.days[k] = { ...(h.days[k] || {}), ...found };
@@ -237,6 +239,8 @@ export const healthView = (h, today) => !h ? null : ({
   last_14_days: Object.keys(h.days || {}).sort().slice(-14).map(k => {
     const d = h.days[k];
     return { date: k, sleep_hours: d.asleep ? hoursOf(d.asleep) : null, asleep_min: d.asleep ?? null, from: d.from ?? null, to: d.to ?? null, deep_min: d.deep ?? null, light_min: d.light ?? null, rem_min: d.rem ?? null,
-      awake_min: d.awake ?? null, resting_hr: d.rhr ?? null, hrv_ms: d.hrv ?? null, blood_oxygen: d.spo2 ?? null, breaths_per_min: d.breath ?? null, steps: d.steps ?? null };
+      awake_min: d.awake ?? null, resting_hr: d.rhr ?? null, hrv_ms: d.hrv ?? null, blood_oxygen: d.spo2 ?? d.ox ?? null, breaths_per_min: d.breath ?? null, steps: d.steps ?? null,
+      awakenings_over_5_min: d.wakes ?? null, hr_asleep: d.hrs ?? null, hr_asleep_lowest: d.hrlo ?? null, hr_awake: d.hra ?? null, skin_temp_vs_baseline_c: d.tskin ?? null,
+      active_zone_min: d.azm ?? null, brisk_min: d.brisk ?? null, sitting_min: d.sed ?? null, longest_still_min: d.still ?? null, vo2_max_estimate: d.vo2 ?? null };
   }),
 });

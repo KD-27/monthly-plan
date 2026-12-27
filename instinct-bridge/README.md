@@ -75,6 +75,12 @@ by hand; a past day is never changed. It only reads: the three scopes are all `.
 4. `npx wrangler secret put` for `HEALTH_CLIENT_ID`, `HEALTH_CLIENT_SECRET` and `HEALTH_REDIRECT` (that same address).
 5. Ask Claude to *connect Google Health* (`connect_health`), open the link, tick every box, press **Connect**.
 
+`src/health-detail.js` runs in a minute of its own (every 5 minutes, one day per run: today, and the three days before it in turn).
+It reads the raw streams — heart rate, steps by the minute, sleep stages, HRV, oxygen, breathing by stage, skin temperature, zones,
+workouts — adds the numbers worked out from them to `_health.days`, and keeps the curves in `_healthraw` for 14 days. A type Google
+refuses is logged (`health detail … failed`) and the rest still come in. Heart rate is read as 5-minute means, not 2-second samples,
+so a run stays small. The file's header lists every field.
+
 The link carries a signed state that lasts an hour, and the way back only shows a button: nothing is saved
 until it is pressed. The refresh token is kept encrypted (AES-GCM, keyed from the client secret) at
 `users/{uid}/meta/health-auth`, apart from the log. A new client secret means connecting again. If Google

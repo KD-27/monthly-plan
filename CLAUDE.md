@@ -52,7 +52,7 @@ features, scoring, and folder layout. This file is the rules for changing it saf
 ## Code gotchas
 - Chrome builds an `--app` window's icon from the 16 px favicon and stretches it, so `server.py` (`keep_icon_sharp`) hands
   Windows `icon.ico` itself, with the name, icon and start command (`server.py --open`) that a taskbar pin copies. After changing the logo, export every size from `icon/logo.svg` and raise the `?v=` on the icon links.
-- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards`, `_duolingo`, `_health`, `_healthraw` (14 days of Fitbit curves), `_body` (weekly body checks: numbers and ranking) and `_prefs`.
+- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_bills` (bills coming up), `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards`, `_duolingo`, `_health`, `_healthraw` (14 days of Fitbit curves), `_body` (weekly body checks: numbers and ranking) and `_prefs`.
 - Bank texts (`_sms`) are counted in two places that must agree: `smsEffect`/`smsAnswer` in index.html and
   `effects()` in `instinct-bridge/src/money-texts.js`. Change both together. So are the spending categories:
   `SPEND_CATS`/`CAT_RULES`/`cashSplitAdd` in index.html and their copies in `money-texts.js`.

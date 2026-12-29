@@ -226,6 +226,17 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 .now-more{ margin-top:9px; font-size:12px; color:var(--ink-2); }
 .now-more summary{ cursor:pointer; font-weight:600; }
 .now-more div{ margin-top:5px; color:var(--ink-3); } .now-more b{ color:var(--ink-2); font-weight:650; font-variant-numeric:tabular-nums; }
+/* Coming up: bills */
+.bill-sum{ margin:11px 0 8px; } .bill-sum b{ font-size:16px; }
+.bill .bi-for.late{ color:var(--mid-ink); font-weight:600; }
+.bill.own{ cursor:default; } .bill.own:hover{ border-color:var(--line); }
+.bill.later .bi-note, .bill.later .bi-amt{ color:var(--ink-3); }
+.bill-later{ margin:12px 0 6px; font-size:11.5px; font-weight:600; color:var(--ink-3); }
+.now-more .big-list div{ margin-top:0; } .now-more .big-list{ margin-top:6px; }
+.bill-form{ margin-top:8px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.bill-form .fd-more{ grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); } .bill-form .wide{ grid-column:1 / -1; }
+.fd-more select{ width:100%; min-width:0; padding:5px 4px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font:inherit; font-size:12.5px; }
+.bill-btns{ display:flex; align-items:center; gap:14px; margin-top:10px; font-size:12px; } .bill-btns span{ flex:1; }
 /* stacked "where it went" bar — 2px surface gaps between segments */
 .fin-stack{ display:flex; gap:2px; height:14px; border-radius:4px; overflow:hidden; background:var(--bg-warm); }
 .fin-stack i{ display:block; height:100%; min-width:3px; cursor:default; }
@@ -882,20 +893,21 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 .gym-row.hit .cnt, .gym-row.hit .pen{ color:var(--good-ink); }
 .gym-row.warn .cnt, .gym-row.warn .pen{ color:var(--bad-ink); }
 
-/* --- weigh-in: one number a week, on its own axis --- */
+/* --- weigh-in: any day, on its own axis --- */
 .weigh-input{ width:86px; flex:none; padding:5px 8px; border-radius:var(--r-sm); border:1px solid var(--line-2); background:var(--surface);
   font-size:15px; font-weight:650; text-align:center; font-variant-numeric:tabular-nums; transition:border-color .2s, box-shadow .2s; }
 .weigh-input:focus{ border-color:var(--ink-3); box-shadow:0 0 0 3px rgba(166,152,127,.14); outline:none; }
 .weigh-input::-webkit-outer-spin-button,.weigh-input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
 .tracker .hd .unit{ font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--ink-3); margin-left:-5px; }
 .tracker .hd .weigh-go{ margin-left:auto; font-size:11px; font-weight:650; letter-spacing:.03em; color:var(--ink-3); white-space:nowrap; }
+.tracker.weigh{ padding-top:3px; padding-bottom:3px; } .tracker.weigh + .tracker{ margin-top:5px; }   /* slim: it's there every day, and the day sheet has to fit */
+.weigh .weigh-input{ padding-top:3px; padding-bottom:3px; }
+:root.phone .tracker.weigh{ padding-top:8px; padding-bottom:8px; } :root.phone .weigh .weigh-input{ padding-top:5px; padding-bottom:5px; }
 .weigh-delta{ font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .weigh-delta[title]{ cursor:help; }
 .weigh-delta.down{ color:var(--good-ink); }
 .weigh-delta.up{ color:var(--bad-ink); }
 .weigh-delta.flat{ color:var(--ink-3); }
-.weigh-hint{ font-size:11.5px; color:var(--ink-3); margin-top:7px; }
-.weigh-hint[hidden]{ display:none; }
 .weigh-track{ position:relative; height:6px; border-radius:99px; background:var(--bg-warm); margin-top:11px; overflow:hidden; }
 .weigh-track i{ display:block; height:100%; border-radius:99px; background:var(--ink-2); transition:width .6s var(--ease-out); }
 .weigh-ends{ display:flex; align-items:baseline; gap:8px; margin-top:5px; font-size:10.5px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
@@ -2524,6 +2536,51 @@ const fdNow = (x, tk) => x.rate && !x.matures && x.asOf && tk > x.asOf
 const FD_KEY = '_deposits';
 const fdPeek  = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : [];
 const fdWrite = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : (DB[FD_KEY] = []);
+/* Bills — what is known to be coming: { id, name, amt, on, every: 'month' | 'year' | null, card?, done?, by?, added }.
+   `on` is a day it is due, and it comes round from there; `done` is the last due day that was paid. Next due is worked
+   out, never stored. A bill never counts as spending: paying it does, through its bank text like anything else.
+   card: it's charged to the credit card, so it is inside the card bill and isn't taken off the bank again.
+   One nobody marks paid counts as paid BILL_LATE days after it was due — so ignoring this list can't drag the number down. */
+const BILL_KEY = '_bills', BILL_LATE = 10;
+const billsAll = () => Array.isArray(DB[BILL_KEY]) ? DB[BILL_KEY] : [];
+const billsWrite = () => Array.isArray(DB[BILL_KEY]) ? DB[BILL_KEY] : (DB[BILL_KEY] = []);
+/** The due days still open: every one before `end`, or the next one alone when that is later. */
+function billDays(b, end){
+  const out = [], from = key(addDays(today(), b.card ? 0 : -BILL_LATE)), s = dateOfKeyF(b.on);
+  for (let n = 0; n < 1200; n++){
+    const m = s.getMonth() + n * (b.every === 'year' ? 12 : 1), dim = new Date(s.getFullYear(), m + 1, 0).getDate();
+    const k = key(new Date(s.getFullYear(), m, Math.min(s.getDate(), dim)));      // the 31st is the 28th in February, and the 31st again after
+    if (k >= from && !(b.done && k <= b.done)){
+      if (out.length && k >= end) break;
+      out.push(k);
+      if (k >= end) break;
+    }
+    if (!b.every) break;
+  }
+  return out;
+}
+const billNext = b => billDays(b, '')[0] || null;
+/** Paid for the due day `k`. A one-off has nothing more to come, so it goes. */
+function billPaid(b, k, by){
+  if (!b.every) return void billsWrite().splice(billsAll().indexOf(b), 1);
+  b.done = k; if (by) b.by = by;
+}
+const BILL_PLAIN = new Set('bill bills fee fees pay payment monthly yearly annual phone mobile internet insurance house home rent water electricity card bank the and for'.split(' '));
+/** Mark bills whose bank text came in: the same name (a word that isn't plain, like the company's), about the amount,
+    within BILL_LATE days of the due day. A text pays one bill once. → how many */
+function billsCheck(){
+  const used = new Set(billsAll().map(b => b.by)), words = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+  let n = 0;
+  for (const b of [...billsAll()]){
+    const due = b.card ? null : billNext(b), names = words(b.name).filter(w => !BILL_PLAIN.has(w));
+    if (!due || !names.length) continue;
+    const x = smsAll().find(x => !used.has(x.id) && x.status === 'logged' && (x.as === 'daily' || x.as === 'big') && !x.reversed && x.kind !== 'reversal' && x.date >= b.added
+      && Math.abs(dayDiff(dateOfKeyF(x.date), dateOfKeyF(due))) <= BILL_LATE && Math.abs(smsTotal(x) - b.amt) <= b.amt / 4
+      && words(`${x.place || ''} ${x.note || ''}`).some(t => names.some(w => t === w || (w.length > 3 && t.startsWith(w)))));
+    if (x){ used.add(x.id); billPaid(b, due, x.id); n++; }
+  }
+  return n;
+}
 const FIN_COLORS = { daily:'#3A72B5', big:'#D26A3A', card:'#23A073' };   // validated categorical set
 
 /* Bank texts — SMS from the phone's SMS Forwarder app, read by the bridge
@@ -2598,6 +2655,7 @@ function smsAnswer(id, as, lkr){
   }
   x.status = 'logged'; x.as = as; x.led = 1;
   smsEffect(x, as, true);
+  billsCheck();
   save();
 }
 /** Make every day and month agree with its texts. Safe to run any time: it only sets what the texts say, by id,
@@ -2619,7 +2677,8 @@ function moneyCheckSoon(){
   moneyTimer = setTimeout(() => {
     if (CLOUD.state === 'syncing') return moneyCheckSoon();
     if (CLOUD.user && CLOUD.state !== 'synced') return;
-    if (moneyCheck()){ save(); cloudRedraw([SMS_KEY, FIN_KEY, key(today())]); }
+    const fixed = moneyCheck();
+    if (billsCheck() + fixed){ save(); cloudRedraw([SMS_KEY, FIN_KEY, key(today())]); }
   }, 4000);
 }
 
@@ -2826,15 +2885,12 @@ function monthTotals(id){
 }
 const signed = v => `${v < 0 ? '− ' : ''}${LKR(Math.abs(v))}`;
 
-/* Weight: one weigh-in a week — Monday morning, before food, on the same
-   Mon–Sun week the gym rule already uses. Deliberately outside the 100 points:
-   the scale answers to biology as much as to effort, so a reading earns a
-   title rather than a score, and a late entry costs nothing. */
-const WEIGH_DOW = 1;                                  // Monday
+/* Weight: every day has a place for it, and none of them asks for it. Deliberately
+   outside the 100 points: the scale answers to biology as much as to effort, so a
+   reading earns a title rather than a score, and a day without one costs nothing. */
 // kg — day one, and the goal. The examples only frame the chart until a first weigh-in.
 const WEIGHT_START = MY.WEIGHT_START || 80, WEIGHT_TARGET = MY.WEIGHT_TARGET || 72;
 const KG = v => (Math.round(v*10)/10).toFixed(1) + ' kg';
-const isWeighDay = d => d.getDay() === WEIGH_DOW;
 
 /* ============================================================
    DATE HELPERS  (all local, no UTC drift)
@@ -3336,7 +3392,7 @@ function cloudRedraw(keys){
   if (!ks.length) return;
   if (ks.includes('_prefs')) applyPrefs();
   renderCalendar(); renderTitle(); renderRank(); renderDeadlines(); renderNetwork(); renderNotes(); renderSmsBadge();
-  if ((ks.includes(SMS_KEY) || bankTab === 'now') && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
+  if ((ks.includes(SMS_KEY) || bankTab === 'now') && !(bankTab === 'now' && billEdit) && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
   if (ks.includes(HL_KEY) || ks.includes(HR_KEY) || ks.includes(BODY_KEY)) applyPrefs();                  // new numbers from the Fitbit
   if (ks.includes(DUO_KEY)) applyPrefs();                 // a new Duolingo snapshot: the tile, and the panel if open
   if (currentView === 'analytics') renderAnalytics();
@@ -3419,6 +3475,7 @@ function seedDemo(){
     e.sleep = Math.round((4.8 + p*3.2 + (rnd()-0.5)*1.6) * 2) / 2;
     // spend loosely tracks indiscipline, with the odd big day out
     e.money = Math.round((350 + (1-p)*1100 + rnd()*600 + (rnd()<0.12 ? 1800 : 0)) / 10) * 10;
+    if (i % 7 === 0 || (i > DEMO_DAYS - 9 && i % 3)) e.weight = Math.round((WEIGHT_START - i * .06 + ((i * 7) % 5 - 2) * .35) * 10) / 10;
     DB[key(d)] = e;
   }
   // today, partly filled in
@@ -3510,6 +3567,10 @@ function seedDemo(){
   { const pd = key(addDays(today(), -21));
     finMonth(incomeMonth(pd)).income.push({ date:pd, amt:140000, note:'Salary' });
     const f = finMonth(k0.slice(0, 7)); f.card = 52000; f.paid = { demo3:38841 }; }
+  // bills coming up: two from the bank, one on the card, one a year
+  { const b = (id, name, amt, n, every, more) => ({ id, name, amt, on:key(addDays(today(), n)), every, added:key(today()), ...more });
+    DB[BILL_KEY] = [b('demoB1', 'Sample Mobile', 2500, 3, 'month'), b('demoB2', 'Home internet', 3900, 6, 'month'),
+      b('demoB3', 'Film streaming', 1300, 5, 'month', { card:true }), b('demoB4', 'Insurance', 26000, 45, 'year')]; }
   // the ATM cash, part split
   cashSplitAdd('demo1', 1200, 'food', 'Lunch and tea'); cashSplitAdd('demo1', 800, 'transport', 'Tuk-tuk');
   save();
@@ -3764,8 +3825,7 @@ const TITLE_TRACKS = [{
     { id:'spend',   name:'Spendthrift', max:Infinity,     tone:'bad'  },
   ]
 },{
-  /* The scale's own axis. Read off the latest weigh-in rather than an average —
-     one number a week is the whole series, so there is nothing to average. */
+  /* The scale's own axis. Read off the latest weigh-in, however far apart they are. */
   id:'weight', name:'Weight', icon:'⚖', mode:'latest',
   blurb:`What you weigh sits outside the 100 points — the scale answers to biology as much `
       + `as to effort, so it earns a title instead of a score. Every rung down the ladder is one earned, `
@@ -3818,8 +3878,8 @@ function titleState(trackId){
            bound: tierBound(track, idx),
            next: idx > 0 ? { ...track.tiers[idx-1], bound: tierBound(track, idx-1) } : null };
 }
-/** Tracks logged weekly stand on their newest reading — today included, so a
-    Monday weigh-in moves the title the moment it is typed in. */
+/** Tracks logged now and then stand on their newest reading — today included, so a
+    weigh-in moves the title the moment it is typed in. */
 function latestTitleState(track){
   let v = null, n = 0, when = null;
   for (let d = today(); dayDiff(d, startDate) >= 0; d = addDays(d,-1)){
@@ -4233,8 +4293,11 @@ function cardToPay(end){
 function nowMoney(){
   const bb = bankBalance(), pay = nextPayday(), t = today(), tk = key(t);
   const end = pay || key(new Date(t.getFullYear(), t.getMonth() + 1, 1)), late = !!pay && pay <= tk;
-  const days = Math.max(1, dayDiff(dateOfKeyF(end), t)), card = cardToPay(late ? key(addDays(t, 1)) : end);
-  return { bb, pay, end, late, days, card, left: bb ? bb.bal - card : null, old: bb ? dayDiff(t, dateOfKeyF(bb.at.slice(0, 10))) : null };
+  const till = late ? key(addDays(t, 1)) : end, days = Math.max(1, dayDiff(dateOfKeyF(end), t)), card = cardToPay(till);
+  // every due day before payday; a bill with none has its next one, for After payday
+  const due = billsAll().flatMap(b => billDays(b, till).map((k, i) => ({ b, k, first: !i, before: k < till }))).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
+  const off = due.filter(x => x.before && !x.b.card), bills = off.reduce((a, x) => a + x.b.amt, 0);
+  return { bb, pay, end, till, late, days, card, due, off, bills, left: bb ? bb.bal - card - bills : null, old: bb ? dayDiff(t, dateOfKeyF(bb.at.slice(0, 10))) : null };
 }
 /** Rounded down, so it never says there is more than there is. */
 const roundDown = v => { const s = v >= 10000 ? 500 : v >= 1000 ? 100 : 10; return Math.floor(v / s) * s; };
@@ -4263,14 +4326,16 @@ function renderNow(){
       <div class="now-top"><h4>${n.pay || !n.bb ? 'Left until payday' : 'Left this month'}</h4><button class="big-save" id="nowAdd" type="button" title="Income, or the card bill">+ Add</button></div>
       <div class="now-big ${n.left < 0 ? 'neg' : ''}">${big}</div>
       <div class="isub">${sub}</div>
-      ${n.bb ? `<div class="isub"><b>${bare(n.bb.bal)}</b> in the bank (${day(n.bb.at.slice(0, 10))}${n.bb.at.length > 10 ? ' ' + n.bb.at.slice(11, 16) : ''})${n.card ? ` − <b>${bare(n.card)}</b> still to pay on the card` : ''}. Other bills aren’t taken off.</div>` : ''}
+      ${n.bb ? `<div class="isub"><b>${bare(n.bb.bal)}</b> in the bank (${day(n.bb.at.slice(0, 10))}${n.bb.at.length > 10 ? ' ' + n.bb.at.slice(11, 16) : ''})${n.card ? ` − <b>${bare(n.card)}</b> still to pay on the card` : ''}${n.bills ? ` − <b>${bare(n.bills)}</b> for ${plural(n.off.length, 'bill')}` : ''}.${billsAll().length ? '' : ' No other bills are added, so none are taken off.'}</div>` : ''}
       ${notes.map(x => `<div class="isub now-note">${x}</div>`).join('')}
     </div>`;
   // 2 · what waits for an answer
   const waitBox = wait.length ? `
     <div class="ibox"><h4>To answer · ${wait.length}</h4><div class="sms-list">${wait.slice(0, 3).map(SMS_ROW.wait).join('')}</div>
       ${wait.length > 3 ? `<div class="isub"><button class="linkish" data-go="sms" type="button">${wait.length - 3} more in Spending</button></div>` : ''}</div>` : '';
-  // 3 · pace: daily spending this month against last month and the target, added up day by day
+  // 3 · what is due next, the card's own bill among it
+  const upBox = comingUp(n, bare);
+  // 4 · pace: daily spending this month against last month and the target, added up day by day
   const id = spendMonthOf(tk), pid = prevMonthId(id), name = x => MONTHS[Number(x.slice(5)) - 1];
   const at = spendDays(id).indexOf(tk), cur = runningSpend(id).slice(0, at + 1), prev = runningSpend(pid);
   // a month with few days logged (before the bank texts, say) would make any month look bad beside it
@@ -4294,7 +4359,7 @@ function renderNow(){
       <div class="pace-key"><span><i class="k-cur"></i>${name(id)}</span>${hasPrev ? `<span><i class="k-prev"></i>${name(pid)}</span>` : ''}<span><i class="k-target"></i>Target</span></div>
       <div class="isub">${hasPrev ? `<b>${LKR(Math.abs(gap))}</b> ${gap > 0 ? 'more' : 'less'} than by day ${at + 1} in ${name(pid)}. ` : logged ? `Too few days logged in ${name(pid)} to compare. ` : ''}The target by now is <b>${LKR(MONEY_BUDGET * (at + 1))}</b>.</div>
     </div>`;
-  // 4 · the card: the full amount first, the minimum one tap away
+  // 5 · the card: the full amount first, the minimum one tap away
   const cm = tk.slice(0, 7), f = finPeek(cm), rem = Math.max(0, f.due - f.paid), cards = ccPeek(), cMon = MONTHS[today().getMonth()];
   const dueOn = cards.map(c => c.due).filter(d => d && d.slice(0, 7) === cm).sort()[0], inDays = dueOn ? dayDiff(dateOfKeyF(dueOn), today()) : null;
   const when = !dueOn ? '' : inDays < 0 ? `It was due ${day(dueOn)}. ` : `Due ${day(dueOn)}, ${inDays === 0 ? 'today' : inDays === 1 ? 'tomorrow' : `in ${inDays} days`}. `;
@@ -4311,7 +4376,7 @@ function renderNow(){
       <div class="isub">${rem ? `${f.paid ? `<b>${LKR(f.paid)}</b> of ${bare(f.due)} is paid. ` : ''}${when}${covers} ` : ''}${typeBill}</div>
       ${plans.length || (minPay && rem) ? `<details class="now-more"><summary>Instalments${minPay && rem ? ' and smallest payment' : ''}</summary>${more}</details>` : ''}
     </div>`;
-  // 5 · the month's two totals
+  // 6 · the month's two totals
   const tot = monthTotals(id);
   const totals = `
     <div class="ibox">
@@ -4321,13 +4386,91 @@ function renderNow(){
         <button class="fin-tile go" data-go="sms" type="button"><div class="k">Spent</div><div class="v">${signed(tot.spent)}</div><div class="s">Counts what you bought on the card</div></button>
       </div>
     </div>`;
-  pane.innerHTML = leftBox + waitBox + paceBox + cardBox + totals;
+  pane.innerHTML = leftBox + waitBox + upBox + paceBox + cardBox + totals;
   const thisMonth = () => { finAt = new Date(today().getFullYear(), today().getMonth(), 1); };
   pane.querySelector('#nowAdd').addEventListener('click', () => { thisMonth(); bankGo('income'); });
   pane.querySelector('#nowBill').addEventListener('click', () => { thisMonth(); bankGo('income'); document.getElementById('finCard').focus(); });
   pane.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { finAt = dateOfKeyF(id + '-01'); bankGo(b.dataset.go); }));
   wireAnswers(pane);
+  wireBills(pane);
   wireChartTips('#bankPane');
+}
+
+/* ---- Coming up: bills typed in once ---- */
+let billEdit = null;                                  // 'new', or the id of the bill whose form is open
+let billUndo = null;                                  // the bill as it was before Paid or Delete, until the tab is left
+function comingUp(n, bare){
+  const { day } = SMS_ROW, tk = key(today()), soon = k => { const d = dayDiff(dateOfKeyF(k), today()); return d < 0 ? `${-d} day${d === -1 ? '' : 's'} ago` : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
+  const row = ({ b, k, first, before }) => `<div class="big-item bill ${before ? '' : 'later'}" data-bill="${b.id}" title="${soon(k)[0].toUpperCase() + soon(k).slice(1)}. Click to edit">
+      <span class="bi-date">${day(k)}</span>
+      <span class="bi-note">${escHtml(b.name)}${k < tk ? ' <em class="bi-for late">was due — paid?</em>' : b.card ? ' <em class="bi-for">on the card</em>' : b.every === 'year' ? ' <em class="bi-for">yearly</em>' : ''}</span>
+      <span class="bi-amt">${LKR(b.amt)}</span>
+      ${before && first && !b.card ? `<button class="bi-move" data-paid="${k}" type="button">Mark paid</button>` : ''}
+    </div>`;
+  const cardDue = ccPeek().map(c => c.due).filter(d => d && d.slice(0, 7) >= tk.slice(0, 7) && d < n.till).sort()[0];
+  const before = n.due.filter(x => x.before).map(x => ({ k: x.k, h: row(x) })), later = n.due.filter(x => !x.before).map(row);
+  if (n.card) before.push({ k: cardDue || '', h: `<div class="big-item bill own" title="From the Credit card box below">
+      <span class="bi-date">${cardDue ? day(cardDue) : MONTHS[today().getMonth()].slice(0,3)}</span><span class="bi-note">Credit card bill</span><span class="bi-amt">${LKR(n.card)}</span></div>` });
+  before.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
+  const e = billsAll().find(b => b.id === billEdit), opt = (v, l, on) => `<option value="${v}" ${on ? 'selected' : ''}>${l}</option>`;
+  const form = !billEdit || (billEdit !== 'new' && !e) ? '' : `
+      <div class="bill-form">
+        <div class="fd-more">
+          <label class="wide">What<input id="blName" type="text" maxlength="40" placeholder="Phone, insurance…" value="${e ? escHtml(e.name) : ''}" /></label>
+          <label>Amount<input id="blAmt" type="number" min="0" step="1" inputmode="numeric" placeholder="LKR" value="${e ? e.amt : ''}" /></label>
+          <label>Next due<input id="blOn" type="date" value="${e ? billNext(e) || e.on : ''}" /></label>
+          <label>Repeats<select id="blEvery">${opt('month', 'Every month', !e || e.every === 'month')}${opt('year', 'Every year', e && e.every === 'year')}${opt('', 'Just once', e && !e.every)}</select></label>
+          <label>Paid from<select id="blCard">${opt('', 'Bank account', !e || !e.card)}${opt('1', 'Credit card', e && e.card)}</select></label>
+        </div>
+        <div class="bill-btns">${e ? '<button class="linkish" id="blDel" type="button">Delete</button>' : ''}<span></span>
+          <button class="linkish" id="blCancel" type="button">Cancel</button><button class="big-save" id="blSave" type="button">${e ? 'Save' : 'Add bill'}</button></div>
+        <div class="isub">Paid from the credit card: it’s listed, but not taken off, because it’s already in the card bill.</div>
+      </div>`;
+  const by = n.pay && !n.late ? `Before payday, about ${day(n.end)}` : n.late ? 'Due by today' : 'Due this month';
+  return `
+    <div class="ibox">
+      <div class="now-top"><h4>Coming up</h4>${billEdit ? '' : '<button class="big-save" id="blAdd" type="button">+ Bill</button>'}</div>
+      ${form}
+      ${before.length ? `<div class="cat-total bill-sum"><span>${by}</span><b>${LKR(n.card + n.bills)}</b></div><div class="big-list">${before.map(x => x.h).join('')}</div>`
+        : billsAll().length ? `<div class="isub">Nothing is due before ${n.pay ? 'payday' : 'the month ends'}.</div>` : ''}
+      ${later.length ? `<div class="bill-later">${n.pay ? 'After payday' : 'Later'}</div><div class="big-list">${later.slice(0, 5).join('')}</div>
+        ${later.length > 5 ? `<details class="now-more"><summary>${later.length - 5} more</summary><div class="big-list">${later.slice(5).join('')}</div></details>` : ''}` : ''}
+      ${billUndo ? `<div class="isub">${escHtml(billUndo.b.name)} ${billUndo.did}. <button class="linkish" id="blUndo" type="button">Undo</button></div>` : ''}
+      ${billsAll().length || billEdit ? '' : '<div class="isub">Add a bill once (phone, internet, insurance, a yearly fee) and it’s taken off the amount above before it’s due.</div>'}
+    </div>`;
+}
+function wireBills(pane){
+  const $ = id => pane.querySelector('#' + id), on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
+  const go = to => { billEdit = to; renderNow(); if (to){ const f = document.getElementById(to === 'new' ? 'blName' : 'blAmt'); f.focus(); if (to !== 'new') f.select(); } };
+  const keep = (b, did) => { billUndo = { b: JSON.parse(JSON.stringify(b)), did }; };
+  on('blAdd', () => { billUndo = null; go('new'); });
+  on('blCancel', () => go(null));
+  on('blUndo', () => {
+    const l = billsWrite(), i = l.findIndex(b => b.id === billUndo.b.id);
+    if (i < 0) l.push(billUndo.b); else l[i] = billUndo.b;
+    billUndo = null; save(); renderNow();
+  });
+  on('blDel', () => { const l = billsWrite(), i = l.findIndex(b => b.id === billEdit); if (i >= 0){ keep(l[i], 'deleted'); l.splice(i, 1); save(); } go(null); });
+  const add = () => {
+    const name = $('blName').value.trim().slice(0, 40), amt = Math.round(Number($('blAmt').value)) || 0, day = $('blOn').value;
+    if (!name) return $('blName').focus();
+    if (amt <= 0) return $('blAmt').focus();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return $('blOn').focus();
+    const every = $('blEvery').value || null, card = !!$('blCard').value, old = billsAll().find(b => b.id === billEdit);
+    if (!every && !billNext({ on: day, every, card })){ toast('That day has passed'); return $('blOn').focus(); }
+    const b = old || { id: mmUid(), added: key(today()) };
+    if (!old || day !== (billNext(old) || old.on) || every !== old.every){ b.on = day; delete b.done; }   // a new day starts it over; else it keeps its place
+    Object.assign(b, { name, amt, every }); if (card) b.card = true; else delete b.card;
+    if (!old) billsWrite().push(b);
+    billUndo = null; save(); go(null);
+  };
+  on('blSave', add);
+  pane.querySelectorAll('.bill-form input').forEach(el => el.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); add(); } }));
+  pane.querySelectorAll('[data-bill]').forEach(r => r.addEventListener('click', ev => {
+    const b = billsAll().find(x => x.id === r.dataset.bill), p = ev.target.closest('[data-paid]'); if (!b) return;
+    if (!p) return go(b.id);
+    keep(b, 'marked paid'); billPaid(b, p.dataset.paid); save(); renderNow();
+  }));
 }
 
 function openBank(tab){
@@ -4349,7 +4492,7 @@ const BANK_TABS = [
 
 /** Go to a tab, from its top (answering a text redraws in place instead). */
 function bankGo(tab){
-  bankTab = tab; renderBank();
+  bankTab = tab; billEdit = billUndo = null; renderBank();
   for (let e = document.getElementById('bankPane'); e && e !== document.body; e = e.parentElement) e.scrollTop = 0;
 }
 function renderBank(){
@@ -5308,7 +5451,7 @@ function titleInfo(){
         <li><b>Separate from rank.</b> These never touch your ${MAX_POINTS}-point score. They answer how you lived, not whether you did the work.</li>
         <li><b>One per track, all at once.</b> Each track awards its own title independently, so holding several is normal — the topbar carries them side by side, proudest first, and collapses the rest into a +N you can click.</li>
         <li><b>Daily tracks</b> (${TITLE_TRACKS.filter(t=>t.mode!=='latest').map(t=>t.name).join(', ')}) read an average over the last ${TITLE_WINDOW} logged days, today excluded — so a heavy afternoon can't strip a title before the day is even over. Days you never opened are skipped, not counted as zero, and a title needs ${TITLE_MIN_DAYS} logged days in the window.</li>
-        <li><b>Weekly tracks</b> (${TITLE_TRACKS.filter(t=>t.mode==='latest').map(t=>t.name).join(', ')}) stand on the newest reading instead, counted the moment you type it in. One number a week is the whole series — there is nothing to average.</li>
+        <li><b>Latest-reading tracks</b> (${TITLE_TRACKS.filter(t=>t.mode==='latest').map(t=>t.name).join(', ')}) stand on the newest reading instead, counted the moment you type it in. One reading is enough, and days without one are skipped.</li>
       </ul>
     </div>`;
 }
@@ -8504,10 +8647,7 @@ function renderSheetBody(k){
 
   const gym = isGymDay(e);
   GROUPS.forEach(g=>{
-    // the weigh-in is weekly: it appears on its own day, and on any day that
-    // already carries a reading so a late or corrected one stays reachable.
-    const items = resolveList(TASKS.filter(t=>t.group===g), gym)
-      .filter(t => t.type !== 'weight' || isWeighDay(dOf) || e.weight != null);
+    const items = resolveList(TASKS.filter(t=>t.group===g), gym);
     if (!items.length) return;
     const sec = document.createElement('div');
     sec.className = 'group';
@@ -8813,27 +8953,24 @@ function monthBigSpend(d){
   return sum;
 }
 
-/* One weigh-in a week. The number is recorded, charted and titled but never
-   scored — a heavy reading on a week you did everything right costs nothing.
-   What the day owes is the reading itself, and even that may arrive late. */
+/* The day's place for a weight. The number is recorded, charted and titled but never
+   scored, and an empty one is only empty: it shows the last reading and asks for nothing. */
 function weightEl(t, e, k, d, delay){
   const wrap = document.createElement('div');
-  wrap.className = 'tracker'; wrap.style.animationDelay = delay;
+  wrap.className = 'tracker weigh'; wrap.style.animationDelay = delay;
   const prev = prevWeighIn(d);
   wrap.innerHTML = `
     <div class="hd">
       <span class="ico">${t.icon}</span>
-      <span class="nm" title="Not part of the 100 points — tracked only">${t.label}${isWeighDay(d) ? '' : ' — off-schedule'}</span>
+      <span class="nm" title="Optional, and not part of the 100 points. Before food or water, at the same time of day, compares best.">${t.label}</span>
       <input class="weigh-input" id="wIn" type="number" min="30" max="250" step="0.1"
              placeholder="—" inputmode="decimal" aria-label="Weight in kilograms" />
       <span class="unit">KG</span>
       <span class="weigh-delta" id="wDelta"></span>
       <span class="weigh-go" id="wGo"></span>
-    </div>
-    <div class="weigh-hint" id="wHint"></div>`;
+    </div>`;
 
-  const inp  = wrap.querySelector('#wIn'),   dl = wrap.querySelector('#wDelta');
-  const hint = wrap.querySelector('#wHint'), go = wrap.querySelector('#wGo');
+  const inp = wrap.querySelector('#wIn'), dl = wrap.querySelector('#wDelta'), go = wrap.querySelector('#wGo');
 
   function paint(){
     const v = e.weight == null ? null : e.weight;
@@ -8851,27 +8988,21 @@ function weightEl(t, e, k, d, delay){
     }
 
     const ws = weightState();
-    go.textContent = v === null ? '' : ws.hit ? 'target reached' : `${KG(ws.toGo)} to go`;
-
-    /* The guidance only earns a line while the number is missing. Once it is in,
-       the row says everything and the card gives the day back a line of height —
-       the run to the target is drawn in full over in Analytics anyway. */
-    hint.hidden = v !== null;
-    hint.textContent = isWeighDay(d)
-      ? 'Before food or water — same conditions every week.'
-      : 'Not a weigh-in day. A reading typed here still counts.';
+    go.textContent = v === null ? (prev ? `last ${prev.v.toFixed(1)} · ${prev.date.getDate()} ${MONTHS[prev.date.getMonth()].slice(0,3)}` : 'optional')
+                   : ws.hit ? 'target reached' : `${KG(ws.toGo)} to go`;
   }
 
   inp.addEventListener('input', ()=>{
     const raw = inp.value.trim();
-    if (raw === '') delete e.weight;
+    if (raw === ''){ if (inp.validity.badInput) return; delete e.weight; }
     else {
       const n = Number(raw);
-      if (!isFinite(n)) return;
-      e.weight = Math.round(Math.max(30, Math.min(250, n)) * 10) / 10;
+      if (!(n >= 30 && n <= 250)) return;              // still typing: the 7 of 72.5 is not a weight
+      e.weight = Math.round(n * 10) / 10;
     }
     save(); paint();
   });
+  inp.addEventListener('blur', ()=> setTimeout(paint));  // something that isn't a weight goes back to what is kept
   paint();
   return wrap;
 }
@@ -9083,12 +9214,12 @@ function weightPanel(){
       `<span class="${ti.earned && i===ti.idx ? 'on':''}">${x.name}<em>${tierBound(tk, i)}</em></span>`).join('')}</div>`;
 
   const head = `<h3>Weight <span style="font-weight:400;color:var(--ink-3);font-size:12.5px">— not scored, titled instead</span></h3>
-    <div class="cap">One weigh-in a week, Monday morning before food. The number never touches the
+    <div class="cap">Type it on any day you step on the scale; days without one are skipped. The number never touches the
       100 points — what it moves is the ladder below, and the run from ${KG(w.first)} to ${KG(WEIGHT_TARGET)}.</div>`;
 
   if (!w.latest){
     return `<div class="panel">${head}${ladder}
-      <div class="cap">Nothing logged yet — open a Monday and type what the scale says.</div></div>`;
+      <div class="cap">Nothing logged yet — open today and type what the scale says.</div></div>`;
   }
 
   const progress = `<div class="grand">
@@ -9100,13 +9231,24 @@ function weightPanel(){
       <span class="go">${w.pct.toFixed(0)}% of the way</span>
       <span>${KG(WEIGHT_TARGET)} target</span></div>`;
 
-  return `<div class="panel">${head}${ladder}${progress}
+  // a day's weight swings by a kilo or more with food and water: the week's average is the steadier number
+  const avgs = weightAvg(w.all), last = avgs[avgs.length - 1], near = avgs.some(a => a.n > 1);
+  const steady = !near ? '' : `<div class="cap" style="margin-top:12px">${last.n > 1 ? `Average of the ${last.n} readings in the week to ${fmtLong(w.latest.date)}: <b style="color:var(--ink)">${KG(last.v)}</b>. ` : ''}Each dot is a reading; the line is the average of the 7 days up to it.</div>`;
+
+  return `<div class="panel">${head}${ladder}${progress}${steady}
     ${weightChart(w.all)}
     ${weighTable(w.all)}</div>`;
 }
 
+/** For each reading, the average of it and any others in the 7 days up to it (alone: just itself). */
+const weightAvg = all => all.map(p => {
+  const near = all.filter(x => { const d = dayDiff(p.date, x.date); return d >= 0 && d < 7; });
+  return { v: near.reduce((a, x) => a + x.v, 0) / near.length, n: near.length };
+});
+
 /* The one chart here that is a line rather than bars: weight is a level being
-   tracked, not a quantity earned. Skipped weeks are drawn as dashed runs —
+   tracked, not a quantity earned. The line runs through the 7-day averages, so readings
+   days apart don't make it jump; the dots are the readings. Skipped weeks are drawn as dashed runs —
    the gap stays visible instead of being smoothed into a trend. */
 function weightChart(all){
   const W3 = 880, H3 = 190, P3 = { t:16, r:16, b:24, l:44 };
@@ -9129,9 +9271,10 @@ function weightChart(all){
   const target = `<line x1="${P3.l}" y1="${ty}" x2="${W3-P3.r}" y2="${ty}" stroke="var(--gold)" stroke-width="1.4" stroke-dasharray="5 5" opacity=".75"/>
     <text x="${W3-P3.r}" y="${ty-5}" text-anchor="end" font-size="9.5" fill="var(--gold)">target ${KG(WEIGHT_TARGET)}</text>`;
 
+  const avg = weightAvg(all), many = all.length > 40;
   const segs = all.slice(1).map((p,i)=>{
     const a = all[i], skipped = dayDiff(p.date, a.date) > 8;
-    return `<line x1="${xOf(a.date)}" y1="${yOf(a.v)}" x2="${xOf(p.date)}" y2="${yOf(p.v)}"
+    return `<line x1="${xOf(a.date)}" y1="${yOf(avg[i].v)}" x2="${xOf(p.date)}" y2="${yOf(avg[i+1].v)}"
       stroke="var(--ink-2)" stroke-width="2" stroke-linecap="round"
       ${skipped ? 'stroke-dasharray="3 5" opacity=".5"' : ''}/>`;
   }).join('');
@@ -9139,10 +9282,10 @@ function weightChart(all){
   const dots = all.map((p,i)=>{
     const diff = i ? Math.round((p.v - all[i-1].v) * 10) / 10 : null;
     const tip = `${fmtLong(p.date)} · ${KG(p.v)}` + (diff === null ? ' · baseline'
-      : ` · ${diff < 0 ? '−' : diff > 0 ? '+' : '±'}${Math.abs(diff).toFixed(1)} kg`);
-    return `<circle class="pt" data-tip="${tip}" cx="${xOf(p.date)}" cy="${yOf(p.v)}" r="5"
-      fill="var(--surface)" stroke="${p.v <= WEIGHT_TARGET ? 'var(--gold)' : 'var(--ink-2)'}" stroke-width="2.6"
-      style="animation-delay:${300+i*70}ms;transform-origin:${xOf(p.date)}px ${yOf(p.v)}px"/>`;
+      : ` · ${diff < 0 ? '−' : diff > 0 ? '+' : '±'}${Math.abs(diff).toFixed(1)} kg`) + (avg[i].n > 1 ? ` · 7-day average ${avg[i].v.toFixed(1)}` : '');
+    return `<circle class="pt" data-tip="${tip}" cx="${xOf(p.date)}" cy="${yOf(p.v)}" r="${many ? 3 : 5}"
+      fill="var(--surface)" stroke="${p.v <= WEIGHT_TARGET ? 'var(--gold)' : 'var(--ink-2)'}" stroke-width="${many ? 1.8 : 2.6}"
+      style="animation-delay:${300+Math.min(i*70, 900)}ms;transform-origin:${xOf(p.date)}px ${yOf(p.v)}px"/>`;
   }).join('');
 
   return `<svg class="chart" viewBox="0 0 ${W3} ${H3}" preserveAspectRatio="none" style="height:190px">
@@ -9152,7 +9295,7 @@ function weightChart(all){
   </svg>`;
 }
 
-/** Every reading, newest first, with what it moved. */
+/** Every reading, newest first, with what it moved: the last 10, the rest one tap away. */
 function weighTable(all){
   const rows = all.slice().reverse().map((p,i,arr)=>{
     const prev = arr[i+1];
@@ -9164,8 +9307,9 @@ function weighTable(all){
       <span class="dl ${cls}">${diff === null ? 'baseline'
         : `${diff < 0 ? '−' : diff > 0 ? '+' : '±'}${Math.abs(diff).toFixed(1)}`}</span>
     </div>`;
-  }).join('');
-  return `<div class="wi-table">${rows}</div>`;
+  });
+  return `<div class="wi-table">${rows.slice(0, 10).join('')}</div>${rows.length > 10
+    ? `<details class="now-more"><summary>${rows.length - 10} earlier</summary><div class="wi-table">${rows.slice(10).join('')}</div></details>` : ''}`;
 }
 
 /* ---- hydration: total water logged, month by month, all-time — passive readout only.

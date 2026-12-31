@@ -12,6 +12,7 @@
         oob             minutes out of bed during the night, when the band noticed any
         deepat          minutes from falling asleep to the first deep sleep
         nap             minutes asleep outside the night
+        naps: [{ from, to, asleep, deep, light, rem, awake, rests, rest }]   each of them (no stages when Google gives none)
         hrs, hrlo, hrloAt   mean heart rate asleep, its lowest 5 minutes, and when (HH:MM)
         hra, hrah       mean heart rate awake, and the hours that rests on
         ox              mean of the night's oxygen samples (used when Google has no daily figure)
@@ -24,13 +25,14 @@
         dist, kcal, vo2, vo2est       metres, calories, fitness estimate
         ex: [{ n, type, at, min, hr, kcal, gym }]   workouts; gym: 1 for the kinds done in a gym
         gymauto: 1                    a gym workout ticked that day's "Went to gym" (once: unticking it by hand stays)
-   2. _healthraw = { days:{ day:{ hr, st, night } } } — the curves, for the last RAW_DAYS days only:
+   2. _healthraw = { days:{ day:{ hr, st, night, naps } } } — the curves, for the last RAW_DAYS days only:
         hr     heart rate every 5 minutes from midnight (null = not worn)
         st     steps every 15 minutes from midnight
         night  { at: start in minutes from midnight (negative = the evening before), len,
                  stages: "L12D30R8A2…" (minutes), hr, hrv, ox: every 5 minutes from `at`,
                  lead: the first stage starts this many minutes after `at`,
                  short: [[minutes from the first stage, seconds], …] the short awakenings }
+        naps   [{ at, len, lead, stages, short, hr }] the same for each nap
 
    One day per run, in turn, so a run stays small. Nothing here is scored.
    ============================================================ */
@@ -49,10 +51,11 @@ const secs = s => num(String(s ?? '').replace(/s$/, ''));
 const rfc = t => new Date(t).toISOString().replace('.000', '');
 
 /** Which day a run looks at: today every other time, the three days before it in between (a phone that synced late).
-    A kept night still without its restlessness (from before it was read) takes the 2- and 3-days-ago turns first. */
+    A kept night still without its restlessness, or a nap without its details (from before they were read), takes the
+    2- and 3-days-ago turns first. */
 export function detailDay(today, minute, h){
   const back = [0, 1, 0, 2, 0, 3][Math.floor(minute / 5) % 6];
-  const old = back > 1 && h && h.days ? Object.keys(h.days).sort().find(k => k > shift(today, -RAW_DAYS) && k < today && h.days[k].asleep && h.days[k].rests === undefined && k >= shift(h.since || k, -1)) : null;
+  const old = back > 1 && h && h.days ? Object.keys(h.days).sort().find(k => k > shift(today, -RAW_DAYS) && k < today && ((h.days[k].asleep && h.days[k].rests === undefined) || (h.days[k].nap && !h.days[k].naps)) && k >= shift(h.since || k, -1)) : null;
   return old || shift(today, -back);
 }
 
@@ -113,7 +116,20 @@ export function digest({ t0, end, night, naps, hr, steps, hrv, ox }){
     const awake = [...beat].filter(([t]) => t >= night.b && t < end && !asleepAt(t)).map(([, v]) => v);
     if (awake.length){ x.hra = r1(mean(awake)); x.hrah = r1(awake.length / 12); }
   }
-  if (naps.length) x.nap = Math.round(naps.reduce((s, n) => s + n.min, 0));
+  if (naps.length){
+    x.nap = Math.round(naps.reduce((s, n) => s + n.min, 0));
+    const clock = t => { const m = ((Math.round((t - t0) / 6e4) % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+    const each = [...naps].sort((p, q) => p.a - q.a).map(n => {
+      // a short nap may come without stages, only asleep / restless / awake: its restless parts are the restlessness then
+      const staged = (n.s.stages || []).some(s => ['LIGHT', 'DEEP', 'REM'].includes(s.type)), from = Math.floor(n.a / 3e5) * 3e5;
+      const short = readShort([...(n.s.shortAwakenings || []), ...(staged ? [] : (n.s.stages || []).filter(s => s.type === 'RESTLESS'))], n.a, n.b), { stages } = staged ? readStages(n.s, n.a, n.b) : {};
+      const of = t => staged ? [...stages.matchAll(/([ALDR])(\d+)/g)].reduce((s, m) => s + (m[1] === t ? Number(m[2]) : 0), 0) : undefined;
+      const line = slots(from, n.b).map((_, i) => r0(beat.get(from + i * 3e5)) ?? null);
+      return { x: { from: clock(n.a), to: clock(n.b), asleep: Math.round(n.min), deep: of('D'), light: of('L'), rem: of('R'), awake: of('A'), rests: short.length, rest: minutesOf(short) },
+        raw: { at: Math.round((from - t0) / 6e4), len: Math.round((n.b - from) / 6e4), lead: Math.round((n.a - from) / 6e4), ...(stages ? { stages } : {}), short, ...(line.some(v => v !== null) ? { hr: line } : {}) } };
+    });
+    x.naps = JSON.parse(JSON.stringify(each.map(e => e.x))); raw.naps = each.map(e => e.raw);
+  }
   // steps by the minute
   const per = new Array(Math.max(0, Math.ceil((end - t0) / 6e4))).fill(0); let any = false;
   for (const p of steps){ const i = Math.floor((Date.parse(p.steps?.interval?.startTime) - t0) / 6e4), c = num(p.steps?.count) || 0; if (i >= 0 && i < per.length){ per[i] += c; any = true; } }
@@ -181,7 +197,7 @@ export async function syncDetail(ctx, change, blankDay, stamp, day){
   for (const k in x) if (x[k] === undefined || Number.isNaN(x[k])) delete x[k];
 
   if (Object.keys(raw).length) await change(ctx, RAW_KEY, 'health curves', cur => {
-    const c = cur && cur.days ? cur : { days: {} }; c.days[day] = { ...(c.days[day] || {}), ...raw };
+    const c = cur && cur.days ? cur : { days: {} }; c.days[day] = { ...(c.days[day] || {}), ...raw }; if (!naps.length) delete c.days[day].naps;
     for (const k of Object.keys(c.days).sort().slice(0, -RAW_DAYS)) delete c.days[k];
     return c;
   }, { silent: true });
@@ -191,6 +207,7 @@ export async function syncDetail(ctx, change, blankDay, stamp, day){
     cur.days = cur.days || {}; const was = JSON.stringify(cur.days[day]);
     if (Object.keys(x).length) cur.days[day] = { ...(cur.days[day] || {}), ...x };
     if (noWorkouts && cur.days[day]) delete cur.days[day].ex;
+    if (!naps.length && cur.days[day]){ delete cur.days[day].nap; delete cur.days[day].naps; }      // a nap deleted in Google's app: gone here too
     gymDone = !!(cur.days[day] || {}).gymauto;
     if (JSON.stringify(cur.days[day]) !== was) cur.synced = stamp(ctx);
     return cur;

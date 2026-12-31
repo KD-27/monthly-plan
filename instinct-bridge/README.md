@@ -79,7 +79,7 @@ by hand; a past day is never changed. It only reads: the three scopes are all `.
 It reads the raw streams — heart rate, steps by the minute, sleep stages, restless moments (`shortAwakenings`), HRV, oxygen, breathing by stage, skin temperature, zones,
 workouts — adds the numbers worked out from them to `_health.days`, and keeps the curves in `_healthraw` for 14 days. A type Google
 refuses is logged (`health detail … failed`) and the rest still come in. Heart rate is read as 5-minute means, not 2-second samples,
-so a run stays small. Kept nights that came in before restlessness was read are filled in one by one. The file's header lists every field. A gym-type workout of 15 minutes or more also ticks today's
+so a run stays small. Naps get their stages and restlessness too. Kept nights and naps from before these were read are filled in one by one. The file's header lists every field. A gym-type workout of 15 minutes or more also ticks today's
 *Went to gym* (`GYM` in the file lists the kinds), once a day.
 
 `get_night` gives Claude one night by the clock, from the evening before to the end of the day, beside your usual numbers.

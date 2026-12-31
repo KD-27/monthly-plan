@@ -92,7 +92,7 @@ const TOOLS = {
 
   /* ---- health (Fitbit, through Google Health) ---- */
   get_health: ['GET', '/api/google-health', 'Sleep (with stages and restless moments), resting heart rate, heart-rate variability, blood oxygen, breathing, steps, heart rate asleep and awake, skin temperature, active and sitting minutes and workouts from my Fitbit: today and the last 14 days. Synced every 5 minutes; the sleep fills in that day\'s sleep hours by itself, and a gym workout of 15 minutes or more ticks today\'s "Went to gym".', obj({}), READ],
-  get_night: ['GET', '/api/google-health/night', 'One night in full, by the clock and without a break at midnight: each sleep stage, each restless moment, heart rate, HRV and oxygen through the night, heart rate and steps the evening before and the day after, and my usual numbers from the nights before. Use it for any question about how I slept or what a night did to me. A night belongs to the day it ended on. Curves go back 14 days.', obj({ date: DATE }), READ],
+  get_night: ['GET', '/api/google-health/night', 'One night in full, by the clock and without a break at midnight: each sleep stage, each restless moment, heart rate, HRV and oxygen through the night, heart rate and steps the evening before and the day after, naps that day, and my usual numbers from the nights before. Use it for any question about how I slept or what a night did to me. A night belongs to the day it ended on. Curves go back 14 days.', obj({ date: DATE }), READ],
   connect_health: ['POST', '/api/google-health/connect', 'Get the link that connects (or reconnects) Google Health. Give me the link to open; it lasts one hour.', obj({}), WRITE],
 
   /* ---- safety ---- */

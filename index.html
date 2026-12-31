@@ -1183,7 +1183,7 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 .hp-h{ padding:26px 2px 11px; }
 .hp .big{ font-size:25px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
 .hp-top{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.35fr); gap:14px; }
-.hp-two{ display:grid; grid-template-columns:minmax(0,66fr) minmax(0,34fr); gap:14px; } .hp-two > :only-child{ grid-column:1 / -1; }
+.hp-two{ display:grid; grid-template-columns:minmax(0,66fr) minmax(0,34fr); gap:14px; } .hp-two > :only-child{ grid-column:1 / -1; } .hp-nap{ margin-top:14px; }
 .hp-trends{ display:grid; grid-template-columns:repeat(var(--c), minmax(0,1fr)); gap:14px; } .hp-card + .hp-trends{ margin-top:14px; } .hp-trust{ margin-top:26px; }
 .hp-read ul{ list-style:none; margin:12px 0 20px; padding:0; } .hp-read li{ position:relative; padding-left:15px; margin-bottom:8px; font-size:13px; line-height:1.45; color:var(--ink-2); }
 .hp-read li::before{ content:''; position:absolute; left:0; top:6px; width:8px; height:8px; border-radius:50%; background:var(--c); } .hp-read li b, .hp-read p b{ color:var(--ink); }
@@ -3519,6 +3519,10 @@ function seedDemo(){
         night:{ at, len:d.bed, lead:0, stages:st, short:Array.from({ length:9 + j % 4 * 3 }, (_, i) => [20 + Math.round(i * (d.bed - 50) / (9 + j % 4 * 3) + wob(i*3 + j, 9)), 30 + i % 4 * 30]), hr:Array.from({ length:n }, (_, i) => Math.round(62 - 9 * Math.sin(Math.PI * i / n) + wob(i + j, 2))), hrv:Array.from({ length:n }, (_, i) => i % 9 === 4 ? null : Math.round((42 + wob(i*2 + j, 9)) * 10) / 10), ox:Array.from({ length:n }, (_, i) => i % 13 === 5 ? null : Math.round((96.2 + wob(i + j, .7)) * 10) / 10) } };
       Object.assign(d, { wakes:2, waso:15 + j % 4 * 6, rests:9 + j % 4 * 3, rest:Math.round(curves[k].night.short.reduce((s, x) => s + x[1], 0) / 60), deepat:34, hrs:57.4 + j % 3, hrlo:51 + j % 3, hrloAt:'03:20', hra:79 + j % 4, hrah:14, nrem:55, hrvd:39, br:[13.6, 14.1, 15.2], tskin:[-.1, .1, .2, 0, -.2][j % 5], tsd:.2, azm:isT ? 14 : [22, 8, 41, 30][j % 4], zt:[12, 5, 0], act:[140, 18, 6], sed:560 + j*7, still:75 + j % 5 * 12, brisk:isT ? 12 : 26, p30:92, dist:Math.round(d.steps * .72), kcal:2140, vo2:43.5, vo2l:'GOOD', vo2est:1, lim:[112, 141, 175] });
       if (j % 2 && !isT) d.ex = [{ n:'Walk', type:'WALKING', at:1080, min:38, hr:122 }]; if (j % 3 === 1 && !isT) d.ex = [...(d.ex || []), { n:'Strength training', type:'STRENGTH_TRAINING', at:1140, min:52, hr:118, kcal:310, gym:1 }]; });
+    { const t = key(today()), b = key(addDays(today(), -3));
+      days[t].nap = 84; days[t].naps = [{ from:'14:10', to:'15:40', asleep:84, deep:26, light:58, rem:0, awake:6, rests:4, rest:5 }];
+      curves[t].naps = [{ at:850, len:90, lead:0, stages:'A6L16D26L42', short:[[30, 60], [55, 60], [68, 120], [82, 60]], hr:Array.from({ length:18 }, (_, i) => Math.round(68 - 6 * Math.sin(Math.PI * i / 18))) }];
+      days[b].nap = 25; days[b].naps = [{ from:'16:05', to:'16:32', asleep:25, rests:1, rest:2 }]; curves[b].naps = [{ at:965, len:27, lead:0, short:[[12, 120]] }]; }
     DB['_healthraw'] = { days:curves };
     DB['_health'] = { connected:true, since:key(addDays(today(), -13)), synced:`${key(today())}T09:42`, days }; }
   // three made-up body checks, a week apart
@@ -5679,7 +5683,7 @@ document.getElementById('duoTile').addEventListener('click', openDuo);
    The bridge keeps two things (instinct-bridge/src/health.js and health-detail.js say what each number is):
      _health    { connected, since, synced, error?, days:{ 'YYYY-MM-DD': { asleep, bed, from, to, deep, light, rem,
                 awake, rhr, hrv, breath, steps, auto, … } } }     120 days of numbers; a night belongs to the day it ends on
-     _healthraw { days:{ 'YYYY-MM-DD': { hr, st, night } } }       the curves, last 14 days; night.short: the restless moments
+     _healthraw { days:{ 'YYYY-MM-DD': { hr, st, night } } }       the curves, last 14 days; night.short: the restless moments; naps: the same for each nap
    The bridge fills in today's e.sleep (`auto` is the number it put there) unless one was typed; the score comes
    from e.sleep as always. Nothing here writes, and nothing else here is scored.
 
@@ -5799,7 +5803,7 @@ function hpSvg(id, w, h, inner, o){
 const hpPath = (vs, x, y) => { let d = '', pen = false; vs.forEach((v, i) => { if (v === null || v === undefined){ pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; }); return d; };
 const hpStageList = s => { const out = []; let at = 0; for (const m of String(s || '').matchAll(/([ALDR])(\d+)/g)){ out.push([m[1], at, +m[2]]); at += +m[2]; } return out; };
 const HP_LANE = { A:[0,'Awake','var(--line-2)'], R:[1,'REM','#D26A3A'], L:[2,'Light','#23A073'], D:[3,'Deep','#3A72B5'] };
-function hpNightChart(n, w){
+function hpNightChart(n, w, id = 'night'){
   const L = 46, R = 8, len = Math.max(n.len, 1), x = m => L + m / len * (w - L - R), segs = hpStageList(n.stages), lead = n.lead || 0;
   let s = '', y = 4;
   if (segs.length){
@@ -5821,15 +5825,16 @@ function hpNightChart(n, w){
        + (dots ? vs.map((v, i) => v === null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${f(v).toFixed(1)}" r="2.2" class="dt"/>`).join('') : `<path class="ln" d="${hpPath(vs, X, f)}"/>`);
     y += h + 22; };
   y += 6; line(n.hr, 78, 'Heart', 'bpm'); line(n.hrv, 52, 'HRV', 'ms', true); line(n.ox, 40, 'Oxygen', '%', true);
-  const h = y + 12; let t = ''; const start = n.at, step = w < 480 ? 120 : 60;
+  const h = y + 12; let t = ''; const start = n.at, step = len <= 180 ? 30 : w < 480 ? 120 : 60;
   for (let m = Math.ceil(start / step) * step; m <= start + len; m += step){ const X = x(m - start); if (X < w - 26) t += `<text class="ax" x="${X}" y="${h - 1}" text-anchor="middle">${hpClock(m)}</text>`; }
   const N = Math.ceil(len / 5), at = (vs, i, f) => vs && vs[i] != null ? f(vs[i]) : '';
-  return hpSvg('night', w, h, s + t, { x0:L, x1:w - R, n:N, foot:14, label:'Sleep stages, heart rate and more through the night',
+  return hpSvg(id, w, h, s + t, { x0:L, x1:w - R, n:N, foot:14, label:id === 'night' ? 'Sleep stages, heart rate and more through the night' : 'Sleep stages and heart rate through the nap',
     read:i => { const m = i*5 + 2, g = segs.find(([, a, l]) => m - lead >= a && m - lead < a + l); return [hpClock(start + i*5), g && HP_LANE[g[0]][1], short.some(([a, sec]) => lead + a < i*5 + 5 && lead + a + sec / 60 > i*5) && 'restless', at(n.hr, i, v => `${v} bpm`), at(n.hrv, i, v => `HRV ${Math.round(v)} ms`), at(n.ox, i, v => `${v}% oxygen`)].filter(Boolean).join(' · '); } });
 }
 function hpDayChart(raw, d, k, w){
   const L = 46, R = 8, x = m => L + m / 1440 * (w - L - R), hr = raw.hr || [], st = raw.st || [], have = hr.filter(v => v !== null); let s = '', y = 6;
   if (raw.night){ const a = Math.max(0, raw.night.at), b = raw.night.at + raw.night.len; if (b > a) s += `<rect class="slp" x="${x(a)}" y="0" width="${x(b) - x(a)}" height="186" rx="4"/><text class="ax" x="${x(a) + 5}" y="12">asleep</text>`; }
+  for (const p of raw.naps || []){ const a = Math.max(0, p.at + (p.lead || 0)), b = Math.min(1440, p.at + p.len); if (b > a) s += `<rect class="slp" x="${x(a)}" y="0" width="${x(b) - x(a)}" height="186" rx="4"/><text class="ax" x="${x(a) + 5}" y="12">nap</text>`; }
   if (have.length > 1){
     const lo = Math.min(...have) - 2, hi = Math.max(...have, 100) + 2, f = v => 16 + (1 - (v - lo) / (hi - lo)) * 92;
     s += `<text class="ax b" x="0" y="10">Heart</text><text class="ax" x="0" y="26">${Math.max(...have)}</text><text class="ax" x="0" y="108">${Math.min(...have)} bpm</text>`;
@@ -5882,6 +5887,13 @@ function hpStages(d, k){
     return `<div class="hp-stage"><div class="hp-row-t"><i style="background:${c}"></i><b>${name}</b><span class="hp-v">${v === null ? '—' : `${Math.round(v)}%`}</span><em>${d[id] != null ? hm(d[id]) : ''}</em></div>
       <div class="hp-track"><i class="z" style="left:${lo/M*100}%;width:${(hi-lo)/M*100}%"></i>${v === null ? '' : `<i class="m" style="left:${Math.min(100, v/M*100)}%"></i>`}</div>
       <p>Common: ${lo}–${hi}% · lab average ${lab}%${n > 1 ? ` · your ${n}-night average <b>${Math.round(avg)}%</b>` : ''}${flag ? ' · <b class="no">Outside what experts call healthy</b>' : ''}</p></div>`; }).join('');
+}
+/** The day's naps: when, how long, and the same picture as the night when Google gave stages. */
+function hpNaps(d, raw, w){
+  return (d.naps || []).map((p, i) => { const r = (raw.naps || [])[i], pic = r && (r.stages || r.hr);
+    const parts = [p.deep != null && `deep ${hm(p.deep)}`, p.light != null && `light ${hm(p.light)}`, p.rem != null && `REM ${hm(p.rem)}`, p.awake && `awake ${hm(p.awake)}`].filter(Boolean).join(' · ');
+    return `<div class="hp-card hp-nap"><div class="hp-ch"><b class="big">${hm(p.asleep)}</b><span>nap · ${p.from}–${p.to}</span>${pic ? `<span class="read" data-for="nap${i}" data-rest=""></span>` : ''}</div>
+      ${pic ? hpNightChart(r, w, 'nap' + i) : ''}<p class="isub">${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : 'Google gave no stages for this nap. '}${p.rests ? `${p.rests} restless moment${p.rests === 1 ? '' : 's'}, ${hm(p.rest)} in all.` : 'No restless moments.'} Naps don’t count in the score.</p></div>`; }).join('');
 }
 function hpBeds(k){
   const ks = hpDays(k, 14), rows = ks.map(q => { const d = healthDay(q), a = d ? hpOnset(d) : null; return a === null ? { q } : { q, a, b:a + d.bed, d }; }), have = rows.filter(r => r.d);
@@ -6075,6 +6087,7 @@ function drawHealth(){
         <div class="hp-mini">${[[d.rests, 'restless moments', `${hm(d.rest || 0)} in all`], [d.wakes, 'long wake-ups', '0–1 is good'], [d.deepat != null && hm(d.deepat), 'to first deep sleep', ''], [d.hrlo && `${d.hrlo} bpm`, 'lowest heart rate', d.hrloAt ? `at ${d.hrloAt}` : ''], [d.hrs && `${Math.round(d.hrs)} bpm`, 'average asleep', d.nrem ? `${d.nrem} outside REM` : ''], [d.br && d.br.some(Boolean) && d.br.map(v => v ? v.toFixed(0) : '–').join(' / '), 'breaths a minute', 'deep / light / REM']].filter(x => x[0] != null && x[0] !== false).map(([v, n, s]) => `<div><b>${v}</b><span>${n}</span><small>${s}</small></div>`).join('')}</div>
         <p class="isub">One night can be out by an hour per stage, so read the averages, not the night.</p></div>`
       : `<div class="hp-card"><p style="margin:0">No sleep recorded${isToday ? ' for last night yet. It comes in once the Google Health app on your phone has synced with the band.' : ' that night.'}</p></div>`}</section>
+    ${hpNaps(d, raw, inner - (PHONE ? 30 : 36))}
     <h3 class="hp-h sub">${dayName}: movement</h3>
     <section class="hp-card"><div class="hp-ch"><h4 style="margin:0">Heart rate and steps</h4><span class="read" data-for="day" data-rest=""></span></div>
       ${raw.hr || raw.st ? hpDayChart(raw, d, k, inner - (PHONE ? 30 : 36)) : '<p class="isub">No minute-by-minute data for this day. It is kept for 14 days.</p>'}

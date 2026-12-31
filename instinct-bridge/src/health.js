@@ -241,7 +241,7 @@ export const healthView = (h, today) => !h ? null : ({
     const d = h.days[k];
     return { date: k, sleep_hours: d.asleep ? hoursOf(d.asleep) : null, asleep_min: d.asleep ?? null, from: d.from ?? null, to: d.to ?? null, deep_min: d.deep ?? null, light_min: d.light ?? null, rem_min: d.rem ?? null,
       awake_min: d.awake ?? null, resting_hr: d.rhr ?? null, hrv_ms: d.hrv ?? null, blood_oxygen: d.spo2 ?? d.ox ?? null, breaths_per_min: d.breath ?? null, steps: d.steps ?? null,
-      restless_moments: d.rests ?? null, restless_min: d.rest ?? null, awakenings_over_5_min: d.wakes ?? null, min_to_first_deep: d.deepat ?? null, hr_asleep: d.hrs ?? null, hr_asleep_lowest: d.hrlo ?? null, hr_awake: d.hra ?? null, skin_temp_vs_baseline_c: d.tskin ?? null,
+      restless_moments: d.rests ?? null, restless_min: d.rest ?? null, awakenings_over_5_min: d.wakes ?? null, min_to_first_deep: d.deepat ?? null, nap_min: d.nap ?? null, ...(d.naps ? { naps: d.naps } : {}), hr_asleep: d.hrs ?? null, hr_asleep_lowest: d.hrlo ?? null, hr_awake: d.hra ?? null, skin_temp_vs_baseline_c: d.tskin ?? null,
       active_zone_min: d.azm ?? null, brisk_min: d.brisk ?? null, sitting_min: d.sed ?? null, longest_still_min: d.still ?? null, vo2_max_estimate: d.vo2 ?? null,
       workouts: (d.ex || []).map(e => `${e.n}, ${e.min} min`) };
   }),
@@ -262,13 +262,18 @@ export function nightView(h, raw, day){
     if (v.length) usual[name] = { average: Math.round(mean(v) * 100) / 100, lowest: Math.min(...v), highest: Math.max(...v), nights: v.length };
   }
   const out = { date: day, about: `The night that ended on ${day}.`, ...(d && d.asleep ? { from: d.from, to: d.to, deep_min: d.deep, light_min: d.light, rem_min: d.rem, nap_min: d.nap, out_of_bed_min: d.oob, lowest_hr_at: d.hrloAt, ...night } : { note: 'No sleep recorded for this night yet.' }), usual_before_this_night: usual };
+  const first = n => n.at + (n.lead || 0);
+  const stagesOf = n => { let at = first(n); return [...String(n.stages || '').matchAll(/([ALDR])(\d+)/g)].map(m => { const s = `${clock(at)} ${{ A: 'awake', L: 'light', D: 'deep', R: 'REM' }[m[1]]} ${m[2]} min`; at += Number(m[2]); return s; }); };
+  const restlessOf = n => (n.short || []).map(([m, s]) => `${clock(first(n) + m)} ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`);
   if (n){
     const every = (list, step) => list ? Array.from({ length: Math.ceil(list.length / step) }, (_, i) => { const v = mean(list.slice(i * step, i * step + step)); return v === null ? null : `${clock(n.at + i * step * 5)} ${Math.round(v)}`; }).filter(Boolean) : undefined;
-    const first = n.at + (n.lead || 0); let at = first;
-    out.stages = [...String(n.stages || '').matchAll(/([ALDR])(\d+)/g)].map(m => { const s = `${clock(at)} ${{ A: 'awake', L: 'light', D: 'deep', R: 'REM' }[m[1]]} ${m[2]} min`; at += Number(m[2]); return s; });
-    if (n.short) out.restless_at = n.short.map(([m, s]) => `${clock(first + m)} ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`);
+    out.stages = stagesOf(n); if (n.short) out.restless_at = restlessOf(n);
     out.heart_asleep = every(n.hr, 3); out.hrv_asleep = every(n.hrv, 3); out.oxygen_asleep = every(n.ox, 6);
   } else if (d && d.asleep) out.curves = 'The minute-by-minute curves are kept for 14 days, and come in a few minutes after the sleep.';
+  // naps of this day, each with its own stages and restless moments
+  const rawNaps = (days[day] || {}).naps || [];
+  if (d && d.naps) out.naps_this_day = d.naps.map((p, i) => { const { asleep, deep, light, rem, awake, rests, rest, from, to } = p, r = rawNaps[i];
+    return { from, to, asleep_min: asleep, deep_min: deep, light_min: light, rem_min: rem, awake_min: awake, restless_moments: rests, restless_min: rest, ...(r ? { stages: stagesOf(r), restless_at: restlessOf(r) } : {}) }; });
   // awake, in half hours: from 17:00 the evening before until this day's end, leaving out the night itself
   const line = (k, fromMin) => { const r = days[k] || {}, o = []; const shiftBy = k === day ? 0 : -1440;
     for (let m = fromMin; m < 1440; m += 30){

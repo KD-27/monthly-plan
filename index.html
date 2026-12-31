@@ -328,8 +328,6 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 /* --- bank texts (🏦 → Texts) --- */
 .fin-tabs .s{ display:none; }
 @media (max-width:480px){ .fin-tabs .l{ display:none; } .fin-tabs .s{ display:inline; } .fin-tabs button{ padding:7px 4px; } }
-.fin-tabs.five .l{ display:none; } .fin-tabs.five .s{ display:inline; } .fin-tabs.five button{ flex:1 1 auto; white-space:nowrap; }
-@media (max-width:480px){ .fin-tabs.five{ margin-left:12px; margin-right:12px; } .fin-tabs.five button{ padding:7px 5px; font-size:12px; } .fin-tabs.five .tab-n{ margin-left:3px; } }
 .fin-tabs .tab-n{ display:inline-block; min-width:17px; margin-left:5px; padding:0 5px; border-radius:99px; background:var(--mid); color:var(--on-ink);
   font-size:10.5px; line-height:17px; font-weight:700; font-variant-numeric:tabular-nums; vertical-align:1px; }
 .coin-btn{ position:relative; }
@@ -1197,6 +1195,13 @@ button.fin-tile:hover{ border-color:var(--line-2); }
   background:var(--bg); border:1px solid var(--line); box-shadow:var(--shadow-lg);
   opacity:0; transform:scale(.97) translateY(8px); pointer-events:none; visibility:hidden; transition:opacity .3s var(--ease), transform .35s var(--ease-out), visibility 0s .35s; }
 .hp.on{ opacity:1; transform:none; pointer-events:auto; visibility:visible; transition-delay:0s; }
+/* the target's window: the same, but only as big as what is in it */
+#tgScrim{ z-index:58; }
+.hp.tg{ inset:0; margin:auto; width:min(940px, 93vw); height:fit-content; max-height:93vh; }
+.hp.tg .mm-kick{ color:var(--good-ink); } .hp.tg .hp-body{ flex:0 1 auto; padding:18px 22px 22px; scrollbar-gutter:auto; }
+.tg-in{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:14px; align-items:start; } .tg-l{ display:grid; gap:14px; }
+.tg .goal-t{ font-size:13.5px; } .tg .goal-t td{ padding:9px 0; } .tg .goal-t tr.nt td{ padding:0 0 9px; font-size:12px; } .tg .goal-t th{ font-size:11.5px; } .tg .isub{ font-size:12.5px; line-height:1.5; }
+@media (max-width:800px){ .tg-in{ grid-template-columns:minmax(0,1fr); } }
 .hp .mm-kick{ color:var(--bad-ink); } .hp .x-btn{ margin-left:0; }
 .hp-nav{ display:flex; align-items:center; gap:4px; } .hp-nav span{ min-width:86px; text-align:center; font-size:13px; font-weight:600; }
 .hp-nav button{ width:32px; height:32px; border-radius:50%; font-size:18px; color:var(--ink-2); } .hp-nav button:hover{ background:var(--hover); } .hp-nav button:disabled{ opacity:.3; pointer-events:none; }
@@ -1976,7 +1981,7 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root.phone .nw-strip-t b{ font-size:14.5px; }
 /* the people window: the whole screen, the list or one person at a time */
 :root.phone .nw{ inset:0; border-radius:0; }
-:root.phone .hp{ inset:0; border-radius:0; border:0; } :root.phone .hp .mm-bar{ padding:calc(13px + env(safe-area-inset-top)) 14px 13px; gap:6px; } 
+:root.phone .hp{ inset:0; border-radius:0; border:0; } :root.phone .hp.tg{ width:auto; height:auto; max-height:none; margin:0; } :root.phone .hp.tg .hp-body{ flex:1; padding:14px 14px calc(30px + env(safe-area-inset-bottom)); } :root.phone .hp .mm-bar{ padding:calc(13px + env(safe-area-inset-top)) 14px 13px; gap:6px; } 
 :root.phone .hp .mm-kick{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } :root.phone .hp .mm-kick em{ margin-left:5px; font-size:10.5px; }
 :root.phone .hp-avgs{ gap:10px; } :root.phone .hp-avgs > :first-child{ grid-column:1 / -1; } :root.phone .hp-days{ gap:4px; } :root.phone .hp-days button{ padding:8px 0; border-radius:12px; } :root.phone .hp-days small{ font-size:9.5px; } :root.phone .hp-pics img, :root.phone .hp-fig{ height:235px; }
 :root.phone .hp-body{ padding:14px 14px calc(30px + env(safe-area-inset-bottom)); } :root.phone .hp-card{ padding:14px; } :root.phone .hp-nav span{ min-width:74px; font-size:12.5px; } :root.phone .hp-ch .read{ margin-left:0; flex-basis:100%; }
@@ -2206,6 +2211,17 @@ textarea.nw-in[name=text]{ min-height:150px; }
     <div class="mm-canvas" id="mmCanvas"><svg class="mm-lines" id="mmLines"></svg><div id="mmNodes"></div></div>
     <div class="mm-help" id="mmHelp"></div>
   </div>
+</div>
+
+<div class="scrim" id="tgScrim"></div>
+<div class="hp tg" id="tg" role="dialog" aria-modal="true" aria-label="Savings target">
+  <div class="mm-bar">
+    <div class="mm-ttl"><div class="mm-kick">Target<em id="tgBy"></em></div><h2 id="tgName"></h2></div>
+    <button class="x-btn" id="tgClose" type="button" aria-label="Close">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="hp-body" id="tgBody"></div>
 </div>
 
 <div class="scrim" id="hpScrim"></div>
@@ -3452,6 +3468,7 @@ function cloudRedraw(keys){
   if ((ks.includes(SMS_KEY) || bankTab === 'now') && !(bankTab === 'now' && billEdit) && infoPanel.classList.contains('on') && document.getElementById('bankPane')) renderBank();
   if (ks.includes(HL_KEY) || ks.includes(HR_KEY) || ks.includes(BODY_KEY)) applyPrefs();                  // new numbers from the Fitbit
   if (ks.includes(DUO_KEY)) applyPrefs();                 // a new Duolingo snapshot: the tile, and the panel if open
+  if (tgEl.classList.contains('on')) renderGoal();
   if (currentView === 'analytics') renderAnalytics();
   if (openDate && (ks.includes(key(openDate)) || (ks.includes(HL_KEY) && key(openDate) === key(today())))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
   announceRankChange();
@@ -4549,7 +4566,6 @@ const BANK_TABS = [
   { id:'stmt',   label:'Statement' },
   { id:'fd',     label:'Fixed deposits', short:'Deposits' },
   { id:'sms',    label:'Spending', short:'Spent' },
-  ...(GOAL ? [{ id:'goal', label:'Target' }] : []),
 ];
 
 /** Go to a tab, from its top (answering a text redraws in place instead). */
@@ -4573,7 +4589,7 @@ function renderBank(){
       </div></div>`;
   }
   body.innerHTML = `
-    <div class="fin-tabs ${BANK_TABS.length > 4 ? 'five' : ''}" role="tablist" aria-label="Finances">
+    <div class="fin-tabs" role="tablist" aria-label="Finances">
       ${BANK_TABS.map(t=>{
         const n = t.id === 'now' ? smsPending().length : 0, sel = bankTab === t.id || (t.id === 'now' && bankTab === 'income');
         return `<button type="button" role="tab" data-tab="${t.id}" class="${sel?'sel':''}" aria-selected="${sel}">${t.short ? `<span class="l">${t.label}</span><span class="s">${t.short}</span>` : t.label}${n ? `<span class="tab-n" aria-label="${n} to answer">${n}</span>` : ''}</button>`;
@@ -4595,7 +4611,6 @@ function renderBank(){
   else if (bankTab === 'income') renderIncome();
   else if (bankTab === 'stmt') renderStatement();
   else if (bankTab === 'sms') renderTexts();
-  else if (bankTab === 'goal' && GOAL) renderGoal();
   else renderDeposits();
 }
 
@@ -4924,8 +4939,23 @@ function goalTile(){
     <div class="sub">${Math.floor(g.pct)}% of ${goalShort(GOAL.target)}</div>
     <div class="goal-say ${g.on ? '' : 'bad'}">${say}</div></button>`;
 }
+/* its own window, like Health: the tile opens it */
+const tgEl = document.getElementById('tg'), tgScrim = document.getElementById('tgScrim');
+function openGoal(){
+  if (!GOAL) return;
+  renderGoal(); tgScrim.classList.add('on'); tgEl.classList.add('on'); document.body.style.overflow = 'hidden';
+  document.getElementById('tgBody').scrollTop = 0;
+}
+function closeGoal(){
+  if (tgEl.contains(document.activeElement)) document.activeElement.blur();
+  tgScrim.classList.remove('on'); tgEl.classList.remove('on');
+  if (!sheet.classList.contains('on')) document.body.style.overflow = '';
+}
+document.getElementById('tgClose').addEventListener('click', closeGoal); tgScrim.addEventListener('click', closeGoal);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && tgEl.classList.contains('on')) closeGoal(); });
+document.getElementById('tgBody').addEventListener('click', e => { if (e.target.closest('[data-fd]')){ closeGoal(); openBank('fd'); } });
 function renderGoal(){
-  const pane = document.getElementById('bankPane'), g = goalState(), tk = key(today()), bare = v => Math.round(v).toLocaleString('en-US');
+  const g = goalState(), tk = key(today()), bare = v => Math.round(v).toLocaleString('en-US');
   const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5, 7)) - 1]}`, name = m => MONTHS[Number(m.slice(5)) - 1];
   const id = spendMonthOf(tk), row = GOAL.rows.find(r => r.m === id), last = GOAL.rows[GOAL.rows.length - 1], short = GOAL.target - last.end;
   const say = g.hit ? 'You reached it.' : g.on ? 'On target.' : `${LKR(-g.gap)} behind the plan.`;
@@ -4934,7 +4964,7 @@ function renderGoal(){
     const days = spendDays(id), used = days.filter(k => k <= tk && k >= (row.from || '')).reduce((a, k) => { const e = DB[k] || {}; return a + (e.money || 0) + (e.big || []).reduce((s, x) => s + (x.amt || 0), 0); }, 0);
     const left = row.spend - used, n = days.filter(k => k >= tk).length;
     month = `
-    <div class="ibox">
+    <div class="hp-card">
       <h4>${name(id)}</h4>
       <div class="cat-total"><span>To save</span><b>${LKR(row.save)}</b></div>
       ${row.note ? `<div class="isub">${escHtml(row.note)}</div>` : ''}
@@ -4945,18 +4975,20 @@ function renderGoal(){
   }
   const line = r => { const c = r.m < id ? 'past' : r.m === id ? 'cur' : '';
     return `<tr class="${c}"><td>${name(r.m).slice(0, 3)}</td><td>${bare(r.save)}</td><td>${bare(r.spend)}</td><td>${bare(r.end)}</td></tr>${r.note ? `<tr class="nt"><td colspan="4">${escHtml(r.note)}</td></tr>` : ''}`; };
-  pane.innerHTML = `
-    <div class="ibox">
-      <h4>${escHtml(GOAL.name)} · by ${day(GOAL.by)} ${GOAL.by.slice(0, 4)}</h4>
+  document.getElementById('tgName').textContent = GOAL.name;
+  document.getElementById('tgBy').textContent = `by ${day(GOAL.by)} ${GOAL.by.slice(0, 4)}`;
+  document.getElementById('tgBody').innerHTML = `<div class="tg-in"><div class="tg-l">
+    <div class="hp-card">
+      <h4>Saved so far</h4>
       <div class="goal-big">${LKR(g.total)} <small>of ${bare(GOAL.target)}</small></div>
       <div class="goal-bar" role="img" aria-label="${Math.floor(g.pct)}% saved"><i style="width:${g.pct.toFixed(1)}%"></i>${g.hit ? '' : `<b style="left:${Math.max(0, Math.min(100, g.due / GOAL.target * 100)).toFixed(1)}%" title="Where the plan says you should be"></b>`}</div>
-      <div class="isub"><span class="goal-say ${g.on ? '' : 'bad'}">${say}</span>${g.hit ? '' : ` The plan needs at least <b>${bare(g.due)}</b> by now, the mark on the bar.`} It counts everything in Fixed deposits, so update a balance there when you save.</div>
-    </div>${month}
-    <div class="ibox">
+      <div class="isub"><span class="goal-say ${g.on ? '' : 'bad'}">${say}</span>${g.hit ? '' : ` The plan needs at least <b>${bare(g.due)}</b> by now, the mark on the bar.`} It counts everything in Fixed deposits. When you save, <button class="linkish" data-fd="1" type="button">update the balance</button>.</div>
+    </div>${month}</div>
+    <div class="hp-card">
       <h4>The plan</h4>
       <table class="goal-t"><thead><tr><th>Month</th><th>Save</th><th>To spend</th><th>Saved by month end</th></tr></thead><tbody>${GOAL.rows.map(line).join('')}</tbody></table>
       ${short > 0 ? `<div class="isub">The plan ends <b>${LKR(short)}</b> short of the target. Extra income, or a little less spending each month, closes it.</div>` : ''}
-    </div>`;
+    </div></div>`;
 }
 
 function renderDeposits(editing = null){
@@ -5625,7 +5657,7 @@ function monthSpendDays(y, m){
   return out;
 }
 
-document.getElementById('monthSummary').addEventListener('click', e=>{ if (e.target.closest('[data-goal]')) openBank('goal'); });
+document.getElementById('monthSummary').addEventListener('click', e=>{ if (e.target.closest('[data-goal]')) openGoal(); });
 btnPrev.addEventListener('click', ()=>{ cursor = new Date(cursor.getFullYear(), cursor.getMonth()-1, 1); renderCalendar(); });
 btnNext.addEventListener('click', ()=>{ cursor = new Date(cursor.getFullYear(), cursor.getMonth()+1, 1); renderCalendar(); });
 document.getElementById('btnToday').addEventListener('click', ()=>{

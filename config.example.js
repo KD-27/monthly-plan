@@ -19,6 +19,14 @@ window.MONTHLY_PLAN_CONFIG = {
   WEIGHT_START: 80, WEIGHT_TARGET: 72,   // kg — your starting weight and your goal
   MONEY_BUDGET: 1000,                    // daily spending reference line (currency: LKR)
 
+  /* A savings goal, with a plan by month (leave GOAL out for none). start = all savings now; for each month:
+     save, spend (what may be spent), end (all savings at its end, with interest), and if needed out (what the
+     plan takes out of the savings), note, from ('YYYY-MM-DD', the first day of spend counted).
+  GOAL: { name: 'New laptop', target: 500000, by: '2026-06-30', start: 400000, rows: [
+    { m: '2026-05', save: 50000, spend: 50000, end: 452000 },
+    { m: '2026-06', save: 60000, spend: 50000, out: 10000, note: 'Course fee', end: 504000 },
+  ] }, */
+
   /* Groups: 'All day', 'Morning', 'Afternoon', 'Evening', 'Night'.
      pts   — added when done, SUBTRACTED when missed. That's the point.
      Special rows (keep these ids): weight, water (type 'counter', ml),

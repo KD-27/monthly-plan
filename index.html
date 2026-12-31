@@ -209,6 +209,28 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 .now-big.neg{ color:var(--bad-ink); }
 .now-left.old .now-big{ color:var(--ink-3); }
 .isub.now-note{ color:var(--mid-ink); }
+/* Target: the savings goal (GOAL in config.local.js) */
+.goal-big{ margin-top:6px; font-size:27px; line-height:1.15; font-weight:700; letter-spacing:-.025em; color:var(--ink); font-variant-numeric:tabular-nums; }
+.goal-big small{ font-size:13px; font-weight:600; letter-spacing:0; color:var(--ink-3); }
+.goal-bar{ position:relative; height:9px; margin:12px 0 4px; border-radius:99px; background:var(--line); }
+.goal-bar i{ display:block; height:100%; border-radius:inherit; background:var(--good); }
+.goal-bar.over i{ background:var(--bad); }
+.goal-bar b{ position:absolute; top:-3px; bottom:-3px; width:2px; margin-left:-1px; border-radius:2px; background:var(--ink-2); }
+.goal-tile{ font:inherit; color:inherit; text-align:left; cursor:pointer; transition:transform .22s var(--spring), box-shadow .25s; }
+.goal-tile:hover{ transform:translateY(-1px); box-shadow:var(--shadow-md); }
+.goal-tile .goal-bar{ width:100%; height:8px; margin:9px 0 3px; }
+.goal-tile.bad .goal-bar i{ background:var(--bad); } .goal-tile.hit .goal-bar i{ background:var(--gold); }
+.goal-tile .goal-say{ margin-top:7px; font-size:13px; } .goal-tile.hit .goal-say{ color:var(--gold); }
+.goal-say{ font-weight:650; color:var(--good-ink); }
+.goal-say.bad{ color:var(--bad-ink); }
+.goal-t{ width:100%; margin-top:8px; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.goal-t th{ padding:0 0 6px; font-size:10.5px; font-weight:600; color:var(--ink-3); text-align:right; }
+.goal-t td{ padding:7px 0; border-top:1px solid var(--line); color:var(--ink-2); text-align:right; vertical-align:top; }
+.goal-t th:first-child, .goal-t td:first-child{ text-align:left; }
+.goal-t td:last-child{ font-weight:650; color:var(--ink); }
+.goal-t tr.past td{ color:var(--ink-3); font-weight:500; }
+.goal-t tr.cur td:first-child{ font-weight:700; color:var(--ink); }
+.goal-t tr.nt td{ padding:0 0 7px; border-top:0; font-size:11.5px; font-weight:500; color:var(--ink-3); text-align:left; }
 .pace{ position:relative; height:104px; border-bottom:1px solid var(--line-2); }
 .pace svg{ position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .pace path{ fill:none; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round; }
@@ -306,6 +328,8 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 /* --- bank texts (🏦 → Texts) --- */
 .fin-tabs .s{ display:none; }
 @media (max-width:480px){ .fin-tabs .l{ display:none; } .fin-tabs .s{ display:inline; } .fin-tabs button{ padding:7px 4px; } }
+.fin-tabs.five .l{ display:none; } .fin-tabs.five .s{ display:inline; } .fin-tabs.five button{ flex:1 1 auto; white-space:nowrap; }
+@media (max-width:480px){ .fin-tabs.five{ margin-left:12px; margin-right:12px; } .fin-tabs.five button{ padding:7px 5px; font-size:12px; } .fin-tabs.five .tab-n{ margin-left:3px; } }
 .fin-tabs .tab-n{ display:inline-block; min-width:17px; margin-left:5px; padding:0 5px; border-radius:99px; background:var(--mid); color:var(--on-ink);
   font-size:10.5px; line-height:17px; font-weight:700; font-variant-numeric:tabular-nums; vertical-align:1px; }
 .coin-btn{ position:relative; }
@@ -444,7 +468,7 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 #view-calendar .legend{ grid-area:legend; contain:inline-size; justify-content:center; }   /* wraps to the card, never widens it */
 @media (min-width:901px){
   /* one panel the height of the card, in a quieter, warmer stock, the stats as evenly spaced rows */
-  /* separate tiles, each a fifth of the card's height however many there are,
+  /* separate tiles, each a fifth of the card's height however many there are (the target's is two),
      so a month with one tile doesn't grow a slab */
   #view-calendar .month-summary{ --gap:clamp(8px,1.4vh,12px); grid-area:side; align-self:stretch; margin-top:0;
     display:flex; flex-direction:column; gap:var(--gap); }
@@ -452,7 +476,8 @@ button.fin-tile:hover{ border-color:var(--line-2); }
   #view-calendar .month-summary:empty::before{ flex:0 0 calc((100% - 4 * var(--gap)) / 5); min-height:0;
     display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:6px 16px;
     border-radius:var(--r-lg); }
-  #view-calendar .month-summary:empty::before{ content:'Nothing scored this month yet'; font-size:12px; color:var(--ink-3);
+  #view-calendar .month-summary .goal-tile{ flex-basis:calc((100% - 4 * var(--gap)) / 5 * 2 + var(--gap)); align-items:stretch; }
+  #view-calendar .month-summary:empty::before{ content:'Nothing logged this month yet'; font-size:12px; color:var(--ink-3);
     border:1.5px dashed var(--line-2); }
 }
 @media (max-width:900px){
@@ -2462,6 +2487,14 @@ const scoredFor   = gym => resolveList(SCORED, gym);
 
 const MAX_POINTS = scoredFor(true).reduce((s,t)=>s+t.pts,0);
 const MONEY_BUDGET = MY.MONEY_BUDGET || 1000;          // LKR/day reference line
+/* The savings goal, or null: { name, target, by, start, rows:[{ m:'YYYY-MM', save, spend, end, out?, note?, from? }] }.
+   `end` is what the plan has saved at the end of that month, interest included; `out` is money the plan takes out of
+   the savings that month; `spend` is what may be spent from the account (from the day `from`, if given). */
+const GOAL = (g => g && g.target > 0 && Array.isArray(g.rows) && g.rows.length ? g : null)(new URLSearchParams(location.search).has('demo')
+  ? (() => { const d = new Date(), m = i => { const x = new Date(d.getFullYear(), d.getMonth() + i, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
+      return { name:'New laptop', target:500000, by:m(3) + '-28', start:340000, rows:[{ m:m(0), save:40000, spend:45000, end:381000 },
+        { m:m(1), save:50000, spend:50000, out:20000, note:'Course fee, 20,000', end:412000 }, { m:m(2), save:45000, spend:50000, end:459000 }, { m:m(3), save:45000, spend:50000, end:506000 }] }; })()
+  : MY.GOAL);
 const LKR = n => 'LKR ' + Math.round(n).toLocaleString('en-US');
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -4516,6 +4549,7 @@ const BANK_TABS = [
   { id:'stmt',   label:'Statement' },
   { id:'fd',     label:'Fixed deposits', short:'Deposits' },
   { id:'sms',    label:'Spending', short:'Spent' },
+  ...(GOAL ? [{ id:'goal', label:'Target' }] : []),
 ];
 
 /** Go to a tab, from its top (answering a text redraws in place instead). */
@@ -4539,7 +4573,7 @@ function renderBank(){
       </div></div>`;
   }
   body.innerHTML = `
-    <div class="fin-tabs" role="tablist" aria-label="Finances">
+    <div class="fin-tabs ${BANK_TABS.length > 4 ? 'five' : ''}" role="tablist" aria-label="Finances">
       ${BANK_TABS.map(t=>{
         const n = t.id === 'now' ? smsPending().length : 0, sel = bankTab === t.id || (t.id === 'now' && bankTab === 'income');
         return `<button type="button" role="tab" data-tab="${t.id}" class="${sel?'sel':''}" aria-selected="${sel}">${t.short ? `<span class="l">${t.label}</span><span class="s">${t.short}</span>` : t.label}${n ? `<span class="tab-n" aria-label="${n} to answer">${n}</span>` : ''}</button>`;
@@ -4561,6 +4595,7 @@ function renderBank(){
   else if (bankTab === 'income') renderIncome();
   else if (bankTab === 'stmt') renderStatement();
   else if (bankTab === 'sms') renderTexts();
+  else if (bankTab === 'goal' && GOAL) renderGoal();
   else renderDeposits();
 }
 
@@ -4865,6 +4900,65 @@ function renderCreditCards(box, editing = null){
   }));
 }
 
+/* ---- the savings goal ---- */
+/** Where the savings stand against the plan. During a month the plan asks for the month before's total, less what this
+    month takes out (it may be paid any day); the new month's saving is asked for once the month is over. */
+function goalState(){
+  const tk = key(today()), m = tk.slice(0, 7), rows = GOAL.rows;
+  const total = fdPeek().reduce((a, x) => a + (x.matures && x.matures <= tk ? x.atMaturity || x.amt : fdNow(x, tk)), 0);
+  const past = rows.filter(r => r.m < m), cur = rows.find(r => r.m === m), before = past.length ? past[past.length - 1].end : GOAL.start;
+  const due = tk > GOAL.by ? GOAL.target : before - (cur && cur.out || 0);
+  const later = rows.filter(r => r.m > m).reduce((a, r) => a + (r.out || 0), 0);
+  const hit = total - later >= GOAL.target, gap = total - due;
+  return { total, due, gap, hit, on: hit || gap >= -1000, pct: Math.max(0, Math.min(100, total / GOAL.target * 100)) };   // 1,000: the interest is an estimate
+}
+const goalShort = v => v >= 1e6 ? (Math.floor(v / 1e4) / 100) + 'M' : Math.floor(v / 1000) + 'k';
+/** The goal's tile beside the calendar: the same whichever month is on show. Opens the plan. */
+function goalTile(){
+  if (!GOAL) return '';
+  const g = goalState(), say = g.hit ? 'Target reached' : g.on ? 'On target' : `${LKR(-g.gap)} behind`;
+  return `<button class="stat goal-tile ${g.hit ? 'hit' : g.on ? '' : 'bad'}" data-goal="1" type="button" title="Open the plan">
+    <div class="k">${escHtml(GOAL.name)} · by ${MONTHS[Number(GOAL.by.slice(5, 7)) - 1].slice(0, 3)}</div>
+    <div class="v">${Math.round(g.total).toLocaleString('en-US')}<small> LKR</small></div>
+    <div class="goal-bar" aria-hidden="true"><i style="width:${g.pct.toFixed(1)}%"></i></div>
+    <div class="sub">${Math.floor(g.pct)}% of ${goalShort(GOAL.target)}</div>
+    <div class="goal-say ${g.on ? '' : 'bad'}">${say}</div></button>`;
+}
+function renderGoal(){
+  const pane = document.getElementById('bankPane'), g = goalState(), tk = key(today()), bare = v => Math.round(v).toLocaleString('en-US');
+  const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5, 7)) - 1]}`, name = m => MONTHS[Number(m.slice(5)) - 1];
+  const id = spendMonthOf(tk), row = GOAL.rows.find(r => r.m === id), last = GOAL.rows[GOAL.rows.length - 1], short = GOAL.target - last.end;
+  const say = g.hit ? 'You reached it.' : g.on ? 'On target.' : `${LKR(-g.gap)} behind the plan.`;
+  let month = '';
+  if (row){
+    const days = spendDays(id), used = days.filter(k => k <= tk && k >= (row.from || '')).reduce((a, k) => { const e = DB[k] || {}; return a + (e.money || 0) + (e.big || []).reduce((s, x) => s + (x.amt || 0), 0); }, 0);
+    const left = row.spend - used, n = days.filter(k => k >= tk).length;
+    month = `
+    <div class="ibox">
+      <h4>${name(id)}</h4>
+      <div class="cat-total"><span>To save</span><b>${LKR(row.save)}</b></div>
+      ${row.note ? `<div class="isub">${escHtml(row.note)}</div>` : ''}
+      <div class="cat-total" style="margin-top:12px"><span>Left to spend, of ${bare(row.spend)}</span><b>${left < 0 ? '−' : ''}${LKR(Math.abs(left))}</b></div>
+      <div class="goal-bar ${left < 0 ? 'over' : ''}" role="img" aria-label="${LKR(used)} of ${LKR(row.spend)} spent"><i style="width:${Math.max(0, Math.min(100, used / row.spend * 100)).toFixed(1)}%"></i></div>
+      <div class="isub"><b>${bare(used)}</b> spent so far, card purchases included.${left > 0 && n ? ` About <b>${bare(Math.floor(left / n))}</b> a day until ${name(nextMonthId(id))}’s money.` : ''}</div>
+    </div>`;
+  }
+  const line = r => { const c = r.m < id ? 'past' : r.m === id ? 'cur' : '';
+    return `<tr class="${c}"><td>${name(r.m).slice(0, 3)}</td><td>${bare(r.save)}</td><td>${bare(r.spend)}</td><td>${bare(r.end)}</td></tr>${r.note ? `<tr class="nt"><td colspan="4">${escHtml(r.note)}</td></tr>` : ''}`; };
+  pane.innerHTML = `
+    <div class="ibox">
+      <h4>${escHtml(GOAL.name)} · by ${day(GOAL.by)} ${GOAL.by.slice(0, 4)}</h4>
+      <div class="goal-big">${LKR(g.total)} <small>of ${bare(GOAL.target)}</small></div>
+      <div class="goal-bar" role="img" aria-label="${Math.floor(g.pct)}% saved"><i style="width:${g.pct.toFixed(1)}%"></i>${g.hit ? '' : `<b style="left:${Math.max(0, Math.min(100, g.due / GOAL.target * 100)).toFixed(1)}%" title="Where the plan says you should be"></b>`}</div>
+      <div class="isub"><span class="goal-say ${g.on ? '' : 'bad'}">${say}</span>${g.hit ? '' : ` The plan needs at least <b>${bare(g.due)}</b> by now, the mark on the bar.`} It counts everything in Fixed deposits, so update a balance there when you save.</div>
+    </div>${month}
+    <div class="ibox">
+      <h4>The plan</h4>
+      <table class="goal-t"><thead><tr><th>Month</th><th>Save</th><th>To spend</th><th>Saved by month end</th></tr></thead><tbody>${GOAL.rows.map(line).join('')}</tbody></table>
+      ${short > 0 ? `<div class="isub">The plan ends <b>${LKR(short)}</b> short of the target. Extra income, or a little less spending each month, closes it.</div>` : ''}
+    </div>`;
+}
+
 function renderDeposits(editing = null){
   const pane = document.getElementById('bankPane');
   const list = fdPeek();
@@ -4965,7 +5059,7 @@ function renderDeposits(editing = null){
     const fd = fdWrite();
     if (editIndex !== null) fd[editIndex] = x;
     else fd.push(x);
-    save(); renderDeposits();
+    save(); renderDeposits(); renderCalendar();
     document.getElementById('fdBank').focus();
   }
   saveBtn.addEventListener('click', saveDeposit);
@@ -4977,7 +5071,7 @@ function renderDeposits(editing = null){
       const i = Number(row.dataset.i);
       if (ev.target.closest('.bi-del')){
         fdWrite().splice(i, 1);
-        save(); renderDeposits();
+        save(); renderDeposits(); renderCalendar();
         return;
       }
       const x = list[i]; if (!x) return;
@@ -5502,27 +5596,14 @@ function announceRankChange(){
 
 function renderMonthSummary(y, m){
   const dim = new Date(y, m+1, 0).getDate();
-  const scores = [];
-  for (let n=1;n<=dim;n++){
-    const s = finalScore(new Date(y,m,n));
-    if (s !== null) scores.push(s);
-  }
+  let scored = false;
+  for (let n=1;n<=dim && !scored;n++) scored = finalScore(new Date(y,m,n)) !== null;
   const spent = monthSpend(new Date(y, m, 1));
   const el = document.getElementById('monthSummary');
-  document.body.classList.toggle('has-summary', scores.length > 0 || spent > 0);
-  if (!scores.length && !spent){ el.innerHTML = ''; return; }
+  document.body.classList.toggle('has-summary', !!GOAL || scored || spent > 0);
+  if (!scored && !spent){ el.innerHTML = goalTile(); return; }
 
-  const tiles = [];
-  if (scores.length){
-    const avg = scores.reduce((a,b)=>a+b,0)/scores.length;
-    const best = Math.max(...scores);
-    const good = scores.filter(s=>s>=ZONE_GOOD).length;
-    tiles.push(
-      `<div class="stat"><div class="k">Days scored</div><div class="v">${scores.length}</div></div>`,
-      `<div class="stat"><div class="k">Average</div><div class="v" style="color:${zoneColor(zoneOf(avg))}">${avg>0?'+':''}${avg.toFixed(1)}<small> /${MAX_POINTS}</small></div></div>`,
-      `<div class="stat"><div class="k">Best day</div><div class="v">${best>0?'+':''}${Math.round(best)}</div></div>`,
-      `<div class="stat"><div class="k">Good days</div><div class="v">${good}<small> / ${scores.length}</small></div></div>`);
-  }
+  const tiles = [goalTile()];
   // running month-to-date spend, always shown once anything is logged
   const daysWithSpend = monthSpendDays(y, m).length;
   // with one logged day the per-day average just restates the headline figure
@@ -5544,6 +5625,7 @@ function monthSpendDays(y, m){
   return out;
 }
 
+document.getElementById('monthSummary').addEventListener('click', e=>{ if (e.target.closest('[data-goal]')) openBank('goal'); });
 btnPrev.addEventListener('click', ()=>{ cursor = new Date(cursor.getFullYear(), cursor.getMonth()-1, 1); renderCalendar(); });
 btnNext.addEventListener('click', ()=>{ cursor = new Date(cursor.getFullYear(), cursor.getMonth()+1, 1); renderCalendar(); });
 document.getElementById('btnToday').addEventListener('click', ()=>{

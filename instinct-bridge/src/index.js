@@ -97,7 +97,10 @@ async function handle(request, env, { internal = false } = {}){
     if (path === '' || path === '/api') return json({ ok: true, app: 'Monthly Plan bridge', start: 'GET /api/help' });
     const phone = path === '/api/sms';                  // the phone's bank texts: its own key, open while read-only
     if (phone && internal) throw new Bad('Bank texts come from the phone only.', 403);
+    const desk = path === '/api/desk';                  // the card on the laptop's desktop: its own key too, for today's questions only
+    if (desk && internal) throw new Bad('Only the desktop card uses this.', 404);
     if (phone) await authorize(request, env, 'SMS_KEY');
+    else if (desk) await authorize(request, env, 'DESK_KEY');
     else if (!internal){
       await authorize(request, env);
       if (env.READ_ONLY === '1' && request.method !== 'GET' && path !== '/api/write-test')
@@ -388,6 +391,14 @@ function dayView(ctx, k, e){
   };
 }
 
+/** Today for the desktop card: the tasks it can ask about (not the ones that tick themselves), water and the score. */
+function deskView(ctx, e){
+  const k = ctx.today, auto = new Set(tasksOf(ctx).filter(t => t.auto).map(t => t.id)); e = e || blankDay();
+  const gym = isGymDay(ctx, e), sc = scoreDay(ctx, k, e);
+  return { date: k, score: sc.total, max: sc.max, gym, water_ml: e.water || 0, water_target_ml: WATER_TARGET_ML,
+    tasks: checkTasks(ctx, k, gym).filter(t => !auto.has(t.id)).map(t => ({ id: t.id, label: t.label, group: t.group, points: t.pts, done: !!(e.checks && e.checks[t.id]), ...(t.bonus ? { bonus: true } : {}) })) };
+}
+
 /* ============================================================
    ROUTES
    ============================================================ */
@@ -485,6 +496,29 @@ const ROUTES = {
       return e;
     });
     return { changed: said, day: dayView(ctx, k, after) };
+  },
+
+  /* ---- the desktop card (desk/card.py): what today still needs, and one answer at a time. Nothing else, no other day ---- */
+  'GET /api/desk': async ctx => ({ desk: deskView(ctx, (await ctx.fs.get(ctx.today)).value) }),
+  'POST /api/desk': async ctx => {
+    const b = ctx.body, ids = x => { if (x == null) return []; if (!Array.isArray(x)) throw new Bad('done and undone are lists of task ids.'); return x; };
+    if (b.date !== ctx.today) throw new Bad('That day is over', 409);
+    const water = b.water_add_ml;
+    if (water != null && !(Number.isInteger(water) && Math.abs(water) <= 2000)) throw new Bad('water_add_ml must be a whole number up to 2000.');
+    if (!ids(b.done).length && !ids(b.undone).length && typeof b.gym !== 'boolean' && !water) throw new Bad('Nothing to change.');
+    const after = await change(ctx, ctx.today, 'day ' + ctx.today, cur => {
+      const e = Object.assign(blankDay(), cur || {});
+      e.checks = { ...(e.checks || {}) };
+      if (typeof (cur && cur.gym) !== 'boolean') e.gym = inferGym(ctx, e);
+      const mine = deskView(ctx, e).tasks.map(t => t.id);
+      for (const id of [...ids(b.done), ...ids(b.undone)]) if (!mine.includes(id)) throw new Bad('No such task today', 404);
+      for (const id of ids(b.done)) e.checks[id] = true;
+      for (const id of ids(b.undone)) delete e.checks[id];
+      if (typeof b.gym === 'boolean') e.gym = b.gym;
+      if (water) e.water = Math.max(0, Math.round((e.water || 0) + water));
+      return e;
+    });
+    return { desk: deskView(ctx, after) };
   },
 
   /* ---- notes ---- */

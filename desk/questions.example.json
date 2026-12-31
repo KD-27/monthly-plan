@@ -1,0 +1,11 @@
+{
+  "theme": "auto",
+  "never": ["tea"],
+  "questions": [
+    { "id": "breakfast", "from": "08:30", "tasks": ["breakfast"], "ask": "Did you eat breakfast as planned?" },
+    { "id": "water-1", "from": "10:30", "water": [0, 500, 1000, 1500], "ask": "How much water have you had so far?" },
+    { "id": "gym", "from": "11:00", "gym": true, "ask": "Did you go to the gym today?" },
+    { "id": "lunch", "from": "13:30", "tasks": ["lunch"], "ask": "Did you eat lunch as planned?" },
+    { "id": "water-2", "from": "17:00", "water": [0, 500, 1000, 1500], "ask": "How much water since last time?" }
+  ]
+}

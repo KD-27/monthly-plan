@@ -23,6 +23,9 @@ features, scoring, and folder layout. This file is the rules for changing it saf
   against a fake Firestore (import `src/index.js`, mock `fetch`), or deployed with
   `COLLECTION = "demo"`. Its scoring copies the app's SCORING — change both together and check
   they agree on the demo days.
+- `desk/card.py` (the question card on the Windows desktop) writes the real log through the bridge's `/api/desk`. Test it with
+  a fake bridge and `KERNAL_DESK` set to a throwaway folder. The user's questions are in `desk/questions.local.json`
+  (git-ignored): change wording and times there. The running card keeps old code until it is closed and started again.
 - The app is served by `server.py` on `127.0.0.1:8731` (started by `Monthly Plan.bat`). After
   changing `server.py`, the running server keeps the old code until the app window is closed
   and reopened — tell the user.

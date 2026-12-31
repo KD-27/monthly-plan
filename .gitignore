@@ -26,3 +26,6 @@ desktop.ini
 loom-kit-*/
 # Friend's write-up of their own app (ZIC Live), not part of this project
 HOW_INSTINCT_WAS_CONNECTED.md
+
+# The desktop card: what it asks me, and when (desk/questions.example.json is the template)
+desk/questions.local.json

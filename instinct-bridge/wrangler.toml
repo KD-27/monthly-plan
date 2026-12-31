@@ -6,6 +6,7 @@
 #   FIREBASE_PRIVATE_KEY   the service account's private key (PEM)
 #   USER_UID               your Firebase account id (Firebase console → Authentication → Users → User UID)
 #   SMS_KEY                the phone's key for POST /api/sms (bank texts from SMS Forwarder) — opens nothing else
+#   DESK_KEY               the desktop card's key for /api/desk (today's questions) — opens nothing else; desk/card.py --connect sets it
 #   HEALTH_CLIENT_ID, HEALTH_CLIENT_SECRET   the OAuth client for the Google Health API (sleep from the Fitbit)
 #   HEALTH_REDIRECT        https://<worker>/health/callback, exactly as on that OAuth client
 name = "monthly-plan-bridge"

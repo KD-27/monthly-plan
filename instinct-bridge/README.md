@@ -159,8 +159,9 @@ If the phone is lost, `npx wrangler secret put SMS_KEY` with a new value cuts it
 
 ## Safety
 
-- Only someone with a key gets in: the connector's secret address, the REST key, or the phone's
-  SMS key (which opens `/api/sms` and nothing else). The Firebase key never leaves Cloudflare.
+- Only someone with a key gets in: the connector's secret address, the REST key, the phone's
+  SMS key (which opens `/api/sms` and nothing else), or the desktop card's key (`/api/desk` and nothing
+  else: today's tasks, gym and water, never another day, money or notes). The Firebase key never leaves Cloudflare.
 - Every write is conditional on the document's last update time, so it can't overwrite a change
   the app made a moment earlier — it re-reads and retries.
 - Every change is logged to `users/{uid}/instinct` with the value before it.
@@ -207,6 +208,7 @@ All take and return JSON; every request needs `Authorization: Bearer <API_SECRET
 | `GET /api/money-texts?status=` · `POST /api/money-text` | bank texts (pending, logged, skipped, all, to_tag) · `{id\|match, as: daily\|income\|card\|none}` |
 | `POST /api/spending-tag` · `POST /api/cash-split` | an expense's category `{id\|match, date?, category, note?}` · ATM cash `{id\|match?, parts:[{amount?, category, note?}], remove?}` |
 | `POST /api/sms` | the phone's bank texts — `SMS_KEY` only (see above) |
+| `GET/POST /api/desk` | the desktop card — `DESK_KEY` only, open while the REST API is read-only: today's tasks, gym, water and score · `{date, done?:[ids], undone?:[ids], gym?, water_add_ml?}` for today |
 | `GET /api/log` · `POST /api/undo` | recent changes · take the last one back (not bank texts) |
 
 Dates take `today`, `yesterday`, a weekday, `20 Oct` or `YYYY-MM-DD`; "today" is Sri Lanka time

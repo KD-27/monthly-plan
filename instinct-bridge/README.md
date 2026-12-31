@@ -39,7 +39,7 @@ It offers 33 tools, each one of the REST actions below (same rules, change log a
 | Money | `list_money_texts`, `answer_money_text`, `tag_spending`, `split_cash` |
 | Network | `list_people`, `get_person`, `add_person`, `update_person`, `add_conversation`, `edit_conversation` |
 | German | `get_german` |
-| Health | `get_health`, `connect_health` |
+| Health | `get_health`, `get_night`, `connect_health` |
 | Safety | `recent_changes`, `undo` |
 
 The server's instructions (sent when Claude connects) say how the app works: missed tasks
@@ -76,11 +76,17 @@ by hand; a past day is never changed. It only reads: the three scopes are all `.
 5. Ask Claude to *connect Google Health* (`connect_health`), open the link, tick every box, press **Connect**.
 
 `src/health-detail.js` runs in a minute of its own (every 5 minutes, one day per run: today, and the three days before it in turn).
-It reads the raw streams — heart rate, steps by the minute, sleep stages, HRV, oxygen, breathing by stage, skin temperature, zones,
+It reads the raw streams — heart rate, steps by the minute, sleep stages, restless moments (`shortAwakenings`), HRV, oxygen, breathing by stage, skin temperature, zones,
 workouts — adds the numbers worked out from them to `_health.days`, and keeps the curves in `_healthraw` for 14 days. A type Google
 refuses is logged (`health detail … failed`) and the rest still come in. Heart rate is read as 5-minute means, not 2-second samples,
-so a run stays small. The file's header lists every field. A gym-type workout of 15 minutes or more also ticks today's
+so a run stays small. Kept nights that came in before restlessness was read are filled in one by one. The file's header lists every field. A gym-type workout of 15 minutes or more also ticks today's
 *Went to gym* (`GYM` in the file lists the kinds), once a day.
+
+`get_night` gives Claude one night by the clock, from the evening before to the end of the day, beside your usual numbers.
+
+Of the 23 kinds of data [Google lists for the Fitbit Air](https://developers.google.com/health/data-types/device-compatibility) the
+bridge reads 18. Left out: floors, swim lengths, two more forms of VO2 max, and irregular-rhythm notifications (these need a permission
+of their own, `irn.readonly`). Google keeps the sleep score to its own app.
 
 The link carries a signed state that lasts an hour, and the way back only shows a button: nothing is saved
 until it is pressed. The refresh token is kept encrypted (AES-GCM, keyed from the client secret) at

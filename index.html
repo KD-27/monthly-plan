@@ -1202,7 +1202,7 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 .hp-ch{ display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin-bottom:12px; } .hp-ch > span{ font-size:12.5px; color:var(--ink-2); } .hp .read{ font-size:12px; color:var(--ink-3); font-variant-numeric:tabular-nums; } .hp-ch .read{ margin-left:auto; color:var(--ink); }
 .hp-svg{ display:block; max-width:100%; touch-action:pan-y; overflow:visible; } .hp-svg .ax{ font-size:10.5px; fill:var(--ink-3); font-variant-numeric:tabular-nums; } .hp-svg .ax.b{ font-weight:650; fill:var(--ink-2); }
 .hp-svg .gr{ stroke:var(--line); } .hp-svg .ln{ fill:none; stroke:var(--ink-2); stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; } .hp-svg .dt{ fill:var(--ink-2); } .hp-svg .dn{ fill:var(--ink); stroke:var(--surface); stroke-width:2; }
-.hp-svg .bd{ fill:var(--good-line); opacity:.6; } .hp-svg .slp{ fill:var(--hover); } .hp-svg .br{ fill:#3A72B5; } .hp-svg .wk{ fill:var(--mid); } .hp-svg .lim{ stroke:var(--ink-3); stroke-dasharray:3 4; } .hp-svg .cross{ stroke:var(--ink-3); pointer-events:none; opacity:0; } .hp-svg .cross.on{ opacity:1; }
+.hp-svg .bd{ fill:var(--good-line); opacity:.6; } .hp-svg .slp{ fill:var(--hover); } .hp-svg .br{ fill:#3A72B5; } .hp-svg .wk{ fill:var(--mid); } .hp-svg .rs{ fill:var(--ink-2); } .hp-svg .lim{ stroke:var(--ink-3); stroke-dasharray:3 4; } .hp-svg .cross{ stroke:var(--ink-3); pointer-events:none; opacity:0; } .hp-svg .cross.on{ opacity:1; }
 .hp-stage{ margin-bottom:14px; } .hp-stage .hp-row-t i{ width:10px; height:10px; border-radius:3px; } .hp-stage p b{ color:var(--ink); }
 .hp-mini{ display:grid; grid-template-columns:1fr 1fr; gap:12px; padding-top:13px; border-top:1px solid var(--line); } .hp-mini b{ display:block; font-size:16px; font-variant-numeric:tabular-nums; } .hp-mini span{ display:block; font-size:12px; color:var(--ink-2); } .hp-mini small{ font-size:11.5px; color:var(--ink-3); }
 .hp-beds{ display:grid; gap:5px; } .hp-bed{ display:grid; grid-template-columns:48px 1fr 52px; align-items:center; gap:8px; font-size:12px; color:var(--ink-2); font-variant-numeric:tabular-nums; } .hp-bed > b{ font-weight:600; text-align:right; }
@@ -3516,8 +3516,8 @@ function seedDemo(){
       const walk = i => (i >= 90 && i < 102) || (!isT && j % 2 && i >= 216 && i < 224);
       curves[k] = { hr:Array.from({ length:upto / 5 }, (_, i) => i*5 < to ? Math.round(56 + wob(i + j, 3)) : i > 190 && i < 196 ? null : Math.round((walk(i) ? 124 : 78) + wob(i + j, 7))),
         st:Array.from({ length:Math.ceil(upto / 15) }, (_, i) => i*15 < to ? 0 : walk(i*3) ? 1500 : Math.max(0, Math.round(90 + wob(i*5 + j, 120)))),
-        night:{ at, len:d.bed, lead:0, stages:st, hr:Array.from({ length:n }, (_, i) => Math.round(62 - 9 * Math.sin(Math.PI * i / n) + wob(i + j, 2))), hrv:Array.from({ length:n }, (_, i) => i % 9 === 4 ? null : Math.round((42 + wob(i*2 + j, 9)) * 10) / 10), ox:Array.from({ length:n }, (_, i) => i % 13 === 5 ? null : Math.round((96.2 + wob(i + j, .7)) * 10) / 10) } };
-      Object.assign(d, { wakes:2, waso:15 + j % 4 * 6, hrs:57.4 + j % 3, hrlo:51 + j % 3, hrloAt:'03:20', hra:79 + j % 4, hrah:14, nrem:55, hrvd:39, br:[13.6, 14.1, 15.2], tskin:[-.1, .1, .2, 0, -.2][j % 5], tsd:.2, azm:isT ? 14 : [22, 8, 41, 30][j % 4], zt:[12, 5, 0], act:[140, 18, 6], sed:560 + j*7, still:75 + j % 5 * 12, brisk:isT ? 12 : 26, p30:92, dist:Math.round(d.steps * .72), kcal:2140, vo2:43.5, vo2l:'GOOD', vo2est:1, lim:[112, 141, 175] });
+        night:{ at, len:d.bed, lead:0, stages:st, short:Array.from({ length:9 + j % 4 * 3 }, (_, i) => [20 + Math.round(i * (d.bed - 50) / (9 + j % 4 * 3) + wob(i*3 + j, 9)), 30 + i % 4 * 30]), hr:Array.from({ length:n }, (_, i) => Math.round(62 - 9 * Math.sin(Math.PI * i / n) + wob(i + j, 2))), hrv:Array.from({ length:n }, (_, i) => i % 9 === 4 ? null : Math.round((42 + wob(i*2 + j, 9)) * 10) / 10), ox:Array.from({ length:n }, (_, i) => i % 13 === 5 ? null : Math.round((96.2 + wob(i + j, .7)) * 10) / 10) } };
+      Object.assign(d, { wakes:2, waso:15 + j % 4 * 6, rests:9 + j % 4 * 3, rest:Math.round(curves[k].night.short.reduce((s, x) => s + x[1], 0) / 60), deepat:34, hrs:57.4 + j % 3, hrlo:51 + j % 3, hrloAt:'03:20', hra:79 + j % 4, hrah:14, nrem:55, hrvd:39, br:[13.6, 14.1, 15.2], tskin:[-.1, .1, .2, 0, -.2][j % 5], tsd:.2, azm:isT ? 14 : [22, 8, 41, 30][j % 4], zt:[12, 5, 0], act:[140, 18, 6], sed:560 + j*7, still:75 + j % 5 * 12, brisk:isT ? 12 : 26, p30:92, dist:Math.round(d.steps * .72), kcal:2140, vo2:43.5, vo2l:'GOOD', vo2est:1, lim:[112, 141, 175] });
       if (j % 2 && !isT) d.ex = [{ n:'Walk', type:'WALKING', at:1080, min:38, hr:122 }]; if (j % 3 === 1 && !isT) d.ex = [...(d.ex || []), { n:'Strength training', type:'STRENGTH_TRAINING', at:1140, min:52, hr:118, kcal:310, gym:1 }]; });
     DB['_healthraw'] = { days:curves };
     DB['_health'] = { connected:true, since:key(addDays(today(), -13)), synced:`${key(today())}T09:42`, days }; }
@@ -5679,7 +5679,7 @@ document.getElementById('duoTile').addEventListener('click', openDuo);
    The bridge keeps two things (instinct-bridge/src/health.js and health-detail.js say what each number is):
      _health    { connected, since, synced, error?, days:{ 'YYYY-MM-DD': { asleep, bed, from, to, deep, light, rem,
                 awake, rhr, hrv, breath, steps, auto, … } } }     120 days of numbers; a night belongs to the day it ends on
-     _healthraw { days:{ 'YYYY-MM-DD': { hr, st, night } } }       the curves, last 14 days
+     _healthraw { days:{ 'YYYY-MM-DD': { hr, st, night } } }       the curves, last 14 days; night.short: the restless moments
    The bridge fills in today's e.sleep (`auto` is the number it put there) unless one was typed; the score comes
    from e.sleep as always. Nothing here writes, and nothing else here is scored.
 
@@ -5807,6 +5807,13 @@ function hpNightChart(n, w){
     for (const [t, at, m] of segs) s += `<rect x="${x(lead + at).toFixed(1)}" y="${y + HP_LANE[t][0]*22 + 3}" width="${Math.max(1.5, x(lead + at + m) - x(lead + at) - .8).toFixed(1)}" height="15" rx="3" fill="${HP_LANE[t][2]}"/>`;
     y += 98;
   }
+  // restless moments: laid over the stages, so they get a line of their own under them
+  const short = n.short || [];
+  if (short.length){
+    s += `<text class="ax" x="0" y="${y + 9}">Restless</text><line class="gr" x1="${L}" x2="${w-R}" y1="${y + 16}" y2="${y + 16}"/>`
+      + short.map(([m, sec]) => `<rect class="rs" x="${x(lead + m).toFixed(1)}" y="${y}" width="${Math.max(2, x(sec / 60) - x(0)).toFixed(1)}" height="12" rx="1"/>`).join('');
+    y += 28;
+  }
   const line = (vs, h, name, unit, dots) => { const have = (vs || []).filter(v => v !== null); if (have.length < 2) return;
     const lo = Math.min(...have), hi = Math.max(...have), top = y + 14, f = v => top + (1 - (v - lo) / Math.max(1, hi - lo)) * (h - 14), X = i => x(Math.min(len, i*5 + 2.5));
     s += `<text class="ax b" x="0" y="${y + 4}">${name}</text><text class="ax" x="0" y="${top + 6}">${Math.round(hi)}</text><text class="ax" x="0" y="${y + h}">${Math.round(lo)} ${unit}</text>`
@@ -5818,7 +5825,7 @@ function hpNightChart(n, w){
   for (let m = Math.ceil(start / step) * step; m <= start + len; m += step){ const X = x(m - start); if (X < w - 26) t += `<text class="ax" x="${X}" y="${h - 1}" text-anchor="middle">${hpClock(m)}</text>`; }
   const N = Math.ceil(len / 5), at = (vs, i, f) => vs && vs[i] != null ? f(vs[i]) : '';
   return hpSvg('night', w, h, s + t, { x0:L, x1:w - R, n:N, foot:14, label:'Sleep stages, heart rate and more through the night',
-    read:i => { const m = i*5 + 2, g = segs.find(([, a, l]) => m - lead >= a && m - lead < a + l); return [hpClock(start + i*5), g && HP_LANE[g[0]][1], at(n.hr, i, v => `${v} bpm`), at(n.hrv, i, v => `HRV ${Math.round(v)} ms`), at(n.ox, i, v => `${v}% oxygen`)].filter(Boolean).join(' · '); } });
+    read:i => { const m = i*5 + 2, g = segs.find(([, a, l]) => m - lead >= a && m - lead < a + l); return [hpClock(start + i*5), g && HP_LANE[g[0]][1], short.some(([a, sec]) => lead + a < i*5 + 5 && lead + a + sec / 60 > i*5) && 'restless', at(n.hr, i, v => `${v} bpm`), at(n.hrv, i, v => `HRV ${Math.round(v)} ms`), at(n.ox, i, v => `${v}% oxygen`)].filter(Boolean).join(' · '); } });
 }
 function hpDayChart(raw, d, k, w){
   const L = 46, R = 8, x = m => L + m / 1440 * (w - L - R), hr = raw.hr || [], st = raw.st || [], have = hr.filter(v => v !== null); let s = '', y = 6;
@@ -5889,11 +5896,13 @@ function hpHabits(k){
   const fort = hpDays(k, 14), on = hpVals(fort, hpOnset), wake = hpVals(fort, d => d.asleep ? hpMin(d.to) : null), slept = hpVals(fort, d => d.asleep ? d.asleep + (d.nap || 0) : null);
   const debt = slept.length >= 10 ? Math.max(0, slept.reduce((s, m) => s + 480 - m, 0)) : null, mids = [[], []];
   for (const q of hpDays(k, 28)){ const d = healthDay(q), a = d ? hpOnset(d) : null; if (a !== null) mids[[0,6].includes(hpDate(q).getDay()) ? 1 : 0].push(a + d.bed / 2); }
+  const calm = hpVals(fort, d => d.rest), many = hpVals(fort, d => d.rests);
   const shift = mids[0].length >= 3 && mids[1].length >= 2 ? hpAvg(mids[1]) - hpAvg(mids[0]) : null, seven = slept.filter(m => m >= 420).length;
   return hpFact(on.length ? hpClock(hpAvg(on)) : '—', on.length > 2 ? 'usual time asleep' : 'fell asleep', on.length > 6 ? `Moves by about ${Math.round(hpSd(on))} minutes. Within 30 is steady.` : `How steady it is shows after 7 nights (${on.length} so far).`)
     + hpFact(wake.length ? hpClock(hpAvg(wake)) : '—', wake.length > 2 ? 'usual wake-up' : 'woke up', wake.length > 6 ? `Moves by about ${Math.round(hpSd(wake))} minutes.` : 'A steady wake-up time is the easiest way to steady your sleep.')
     + hpFact(debt === null ? `${slept.length} of 10` : debt < 30 ? 'None' : hm(debt), debt === null ? 'nights until your sleep shortfall' : 'sleep shortfall, 14 days', debt === null ? 'Adds up how far you fall short of 8 hours a night.' : `Against 8 hours a night, over ${slept.length} nights. An estimate: people need 7 to 9.`)
     + hpFact(slept.length ? `${seven} of ${slept.length}` : '—', 'nights of 7 hours or more', 'The least experts advise for adults.')
+    + (calm.length ? hpFact(hm(hpAvg(calm)), 'restless a night', `About ${Math.round(hpAvg(many))} short moments of stirring, over ${calm.length} night${calm.length === 1 ? '' : 's'}. Everyone has some: compare with your own usual.`) : '')
     + hpFact(shift === null ? '—' : Math.abs(shift) < 5 ? 'None' : `${hm(Math.abs(shift))} ${shift > 0 ? 'later' : 'earlier'}`, 'weekend shift', shift === null ? 'Needs 2 weekend nights and 3 weekday nights.' : 'How far weekend sleep moves from weekdays. Under 1 hour is low, 2 or more is like jet lag.');
 }
 function hpMoves(d, k){
@@ -6063,7 +6072,7 @@ function drawHealth(){
         ${night && (night.stages || night.hr) ? hpNightChart(night, chartW) : `<div class="hl-stages">${HL_STAGES.filter(([id]) => d[id] > 0).map(([id, n, c]) => `<i style="flex:${d[id]};background:${c}" title="${n} ${hm(d[id])}"></i>`).join('')}</div><p class="isub">The minute-by-minute picture is kept for 14 days${isToday ? ' and comes in a few minutes after the sleep' : ''}.</p>`}
         ${typed ? `<p class="isub">You typed ${e.sleep} h for today, so that’s what counts in the score.</p>` : ''}</div>
       <div class="hp-card"><h4>Sleep stages</h4>${hpStages(d, k)}
-        <div class="hp-mini">${[[d.wakes, 'long wake-ups', '0–1 is good'], [d.hrlo && `${d.hrlo} bpm`, 'lowest heart rate', d.hrloAt ? `at ${d.hrloAt}` : ''], [d.hrs && `${Math.round(d.hrs)} bpm`, 'average asleep', d.nrem ? `${d.nrem} outside REM` : ''], [d.br && d.br.some(Boolean) && d.br.map(v => v ? v.toFixed(0) : '–').join(' / '), 'breaths a minute', 'deep / light / REM']].filter(x => x[0] != null && x[0] !== false).map(([v, n, s]) => `<div><b>${v}</b><span>${n}</span><small>${s}</small></div>`).join('')}</div>
+        <div class="hp-mini">${[[d.rests, 'restless moments', `${hm(d.rest || 0)} in all`], [d.wakes, 'long wake-ups', '0–1 is good'], [d.deepat != null && hm(d.deepat), 'to first deep sleep', ''], [d.hrlo && `${d.hrlo} bpm`, 'lowest heart rate', d.hrloAt ? `at ${d.hrloAt}` : ''], [d.hrs && `${Math.round(d.hrs)} bpm`, 'average asleep', d.nrem ? `${d.nrem} outside REM` : ''], [d.br && d.br.some(Boolean) && d.br.map(v => v ? v.toFixed(0) : '–').join(' / '), 'breaths a minute', 'deep / light / REM']].filter(x => x[0] != null && x[0] !== false).map(([v, n, s]) => `<div><b>${v}</b><span>${n}</span><small>${s}</small></div>`).join('')}</div>
         <p class="isub">One night can be out by an hour per stage, so read the averages, not the night.</p></div>`
       : `<div class="hp-card"><p style="margin:0">No sleep recorded${isToday ? ' for last night yet. It comes in once the Google Health app on your phone has synced with the band.' : ' that night.'}</p></div>`}</section>
     <h3 class="hp-h sub">${dayName}: movement</h3>

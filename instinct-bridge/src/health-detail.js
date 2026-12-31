@@ -7,6 +7,10 @@
 
    1. more numbers in _health.days[day], beside health.js's own:
         wakes, waso     awakenings over 5 min, minutes awake in the middle of the night
+        rests, rest     short awakenings (Google's "restlessness": moments of stirring laid over the stages, not counted
+                        in awake or waso) and how many minutes they add up to
+        oob             minutes out of bed during the night, when the band noticed any
+        deepat          minutes from falling asleep to the first deep sleep
         nap             minutes asleep outside the night
         hrs, hrlo, hrloAt   mean heart rate asleep, its lowest 5 minutes, and when (HH:MM)
         hra, hrah       mean heart rate awake, and the hours that rests on
@@ -24,7 +28,9 @@
         hr     heart rate every 5 minutes from midnight (null = not worn)
         st     steps every 15 minutes from midnight
         night  { at: start in minutes from midnight (negative = the evening before), len,
-                 stages: "L12D30R8A2…" (minutes), hr, hrv, ox: every 5 minutes from `at` }
+                 stages: "L12D30R8A2…" (minutes), hr, hrv, ox: every 5 minutes from `at`,
+                 lead: the first stage starts this many minutes after `at`,
+                 short: [[minutes from the first stage, seconds], …] the short awakenings }
 
    One day per run, in turn, so a run stays small. Nothing here is scored.
    ============================================================ */
@@ -42,8 +48,13 @@ const r0 = v => v === undefined || !isFinite(v) ? undefined : Math.round(v);
 const secs = s => num(String(s ?? '').replace(/s$/, ''));
 const rfc = t => new Date(t).toISOString().replace('.000', '');
 
-/** Which day a run looks at: today every other time, the three days before it in between (a phone that synced late). */
-export const detailDay = (today, minute) => shift(today, -[0, 1, 0, 2, 0, 3][Math.floor(minute / 5) % 6]);
+/** Which day a run looks at: today every other time, the three days before it in between (a phone that synced late).
+    A kept night still without its restlessness (from before it was read) takes the 2- and 3-days-ago turns first. */
+export function detailDay(today, minute, h){
+  const back = [0, 1, 0, 2, 0, 3][Math.floor(minute / 5) % 6];
+  const old = back > 1 && h && h.days ? Object.keys(h.days).sort().find(k => k > shift(today, -RAW_DAYS) && k < today && h.days[k].asleep && h.days[k].rests === undefined && k >= shift(h.since || k, -1)) : null;
+  return old || shift(today, -back);
+}
 
 /** The night's segments as "L12D30…", with short gaps closed, and the wake-ups in the middle of it. */
 export function readStages(s, from, to){
@@ -55,8 +66,20 @@ export function readStages(s, from, to){
   for (const x of seg){ const end = Math.min(x.b, to), n = Math.round((end - from) / 6e4) - Math.round((at - from) / 6e4); if (n > 0) code.push([x.t, n]); at = Math.max(at, end); }
   const joined = code.reduce((o, [t, n]) => { const l = o[o.length - 1]; if (l && l[0] === t) l[1] += n; else o.push([t, n]); return o; }, []);
   const mid = joined.filter(([t], i) => t === 'A' && i > 0 && i < joined.length - 1);
-  return { stages: joined.map(([t, n]) => t + n).join(''), wakes: mid.filter(([, n]) => n > 5).length, waso: mid.reduce((x, [, n]) => x + n, 0) };
+  // when the first sleep came, and the first deep sleep after it
+  let on = null, deep = null, m = 0; for (const [t, n] of joined){ if (t !== 'A' && on === null) on = m; if (t === 'D'){ deep = m; break; } m += n; }
+  return { stages: joined.map(([t, n]) => t + n).join(''), wakes: mid.filter(([, n]) => n > 5).length, waso: mid.reduce((x, [, n]) => x + n, 0), deepat: deep === null ? undefined : deep - on };
 }
+/** Segments laid over the night (short awakenings, out of bed) as [[minutes from its start, seconds], …], overlaps joined. */
+export function readShort(list, from, to){
+  const out = [];
+  for (const [a, b] of (list || []).map(x => [Math.max(from, Date.parse(x.startTime)), Math.min(to, Date.parse(x.endTime))]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0])){
+    const l = out[out.length - 1];
+    if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]);
+  }
+  return out.map(([a, b]) => [Math.round((a - from) / 6e4), Math.round((b - a) / 1000)]);
+}
+const minutesOf = short => Math.round(short.reduce((s, [, n]) => s + n, 0) / 60);
 
 /** Everything worked out from one day's raw points. `t0` is local midnight, `end` is now or the next midnight. */
 export function digest({ t0, end, night, naps, hr, steps, hrv, ox }){
@@ -73,13 +96,15 @@ export function digest({ t0, end, night, naps, hr, steps, hrv, ox }){
       return box.map(b => b.length ? Math.round(mean(b) * 10) / 10 : null);
     };
     const line = slots(from, night.b).map((_, i) => beat.get(from + i * 3e5) ?? null), have = line.filter(v => v !== null);
-    const { stages, wakes, waso } = readStages(night.s, night.a, night.b);
+    const { stages, wakes, waso, deepat } = readStages(night.s, night.a, night.b);
+    const short = readShort(night.s.shortAwakenings, night.a, night.b), out = readShort(night.s.outOfBedSegments, night.a, night.b);
     const hv = put(hrv, p => [Date.parse(p.heartRateVariability?.sampleTime?.physicalTime), num(p.heartRateVariability?.rootMeanSquareOfSuccessiveDifferencesMilliseconds)]);
     const o2 = put(ox, p => [Date.parse(p.oxygenSaturation?.sampleTime?.physicalTime), num(p.oxygenSaturation?.percentage)]);
     raw.night = { at: Math.round((from - t0) / 6e4), len: Math.round((night.b - from) / 6e4), ...(stages ? { stages: stages } : {}),
       ...(have.length ? { hr: line.map(v => v === null ? null : Math.round(v)) } : {}), ...(hv.some(v => v !== null) ? { hrv: hv } : {}), ...(o2.some(v => v !== null) ? { ox: o2 } : {}) };
     raw.night.lead = Math.round((night.a - from) / 6e4);                                  // the first stage starts this many minutes after `at`
-    x.wakes = wakes; x.waso = waso;
+    raw.night.short = short;
+    x.wakes = wakes; x.waso = waso; x.deepat = deepat; x.rests = short.length; x.rest = minutesOf(short); x.oob = out.length ? minutesOf(out) : undefined;
     if (have.length >= 24){                                                               // two hours of heart rate at least
       x.hrs = r1(mean(have)); const lo = Math.min(...have), t = from + line.indexOf(lo) * 3e5 - t0;
       x.hrlo = r0(lo); const m = ((Math.round(t / 6e4) % 1440) + 1440) % 1440; x.hrloAt = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;

@@ -241,8 +241,43 @@ export const healthView = (h, today) => !h ? null : ({
     const d = h.days[k];
     return { date: k, sleep_hours: d.asleep ? hoursOf(d.asleep) : null, asleep_min: d.asleep ?? null, from: d.from ?? null, to: d.to ?? null, deep_min: d.deep ?? null, light_min: d.light ?? null, rem_min: d.rem ?? null,
       awake_min: d.awake ?? null, resting_hr: d.rhr ?? null, hrv_ms: d.hrv ?? null, blood_oxygen: d.spo2 ?? d.ox ?? null, breaths_per_min: d.breath ?? null, steps: d.steps ?? null,
-      awakenings_over_5_min: d.wakes ?? null, hr_asleep: d.hrs ?? null, hr_asleep_lowest: d.hrlo ?? null, hr_awake: d.hra ?? null, skin_temp_vs_baseline_c: d.tskin ?? null,
+      restless_moments: d.rests ?? null, restless_min: d.rest ?? null, awakenings_over_5_min: d.wakes ?? null, min_to_first_deep: d.deepat ?? null, hr_asleep: d.hrs ?? null, hr_asleep_lowest: d.hrlo ?? null, hr_awake: d.hra ?? null, skin_temp_vs_baseline_c: d.tskin ?? null,
       active_zone_min: d.azm ?? null, brisk_min: d.brisk ?? null, sitting_min: d.sed ?? null, longest_still_min: d.still ?? null, vo2_max_estimate: d.vo2 ?? null,
       workouts: (d.ex || []).map(e => `${e.n}, ${e.min} min`) };
   }),
 });
+
+/** One night in full, with the evening before it and the day after: no break at midnight. Times are clock times. */
+export function nightView(h, raw, day){
+  const d = ((h || {}).days || {})[day], days = (raw || {}).days || {}, back = shift(day, -1), n = (days[day] || {}).night;
+  const clock = m => { const t = ((Math.round(m) % 1440) + 1440) % 1440; return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`; };
+  const mean = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+  if (!d && !days[day]) return { date: day, note: 'Nothing from the Fitbit for this day.' };
+  // your own normal: the nights before this one, 28 at most
+  const past = Object.keys(h.days).sort().filter(k => k < day && k >= shift(day, -28)).map(k => h.days[k]).filter(x => x.asleep), usual = {};
+  const NAMES = { asleep_min: 'asleep', hr_asleep: 'hrs', hr_asleep_lowest: 'hrlo', hrv_ms: 'hrv', breaths_per_min: 'breath', awake_min: 'awake', restless_moments: 'rests', restless_min: 'rest', min_to_first_deep: 'deepat', skin_temp_vs_baseline_c: 'tskin' };
+  const night = {}; for (const [name, f] of Object.entries(NAMES)){
+    if (d && d[f] !== undefined) night[name] = d[f];
+    const v = past.map(x => x[f]).filter(x => x !== undefined);
+    if (v.length) usual[name] = { average: Math.round(mean(v) * 100) / 100, lowest: Math.min(...v), highest: Math.max(...v), nights: v.length };
+  }
+  const out = { date: day, about: `The night that ended on ${day}.`, ...(d && d.asleep ? { from: d.from, to: d.to, deep_min: d.deep, light_min: d.light, rem_min: d.rem, nap_min: d.nap, out_of_bed_min: d.oob, lowest_hr_at: d.hrloAt, ...night } : { note: 'No sleep recorded for this night yet.' }), usual_before_this_night: usual };
+  if (n){
+    const every = (list, step) => list ? Array.from({ length: Math.ceil(list.length / step) }, (_, i) => { const v = mean(list.slice(i * step, i * step + step)); return v === null ? null : `${clock(n.at + i * step * 5)} ${Math.round(v)}`; }).filter(Boolean) : undefined;
+    const first = n.at + (n.lead || 0); let at = first;
+    out.stages = [...String(n.stages || '').matchAll(/([ALDR])(\d+)/g)].map(m => { const s = `${clock(at)} ${{ A: 'awake', L: 'light', D: 'deep', R: 'REM' }[m[1]]} ${m[2]} min`; at += Number(m[2]); return s; });
+    if (n.short) out.restless_at = n.short.map(([m, s]) => `${clock(first + m)} ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`);
+    out.heart_asleep = every(n.hr, 3); out.hrv_asleep = every(n.hrv, 3); out.oxygen_asleep = every(n.ox, 6);
+  } else if (d && d.asleep) out.curves = 'The minute-by-minute curves are kept for 14 days, and come in a few minutes after the sleep.';
+  // awake, in half hours: from 17:00 the evening before until this day's end, leaving out the night itself
+  const line = (k, fromMin) => { const r = days[k] || {}, o = []; const shiftBy = k === day ? 0 : -1440;
+    for (let m = fromMin; m < 1440; m += 30){
+      const t = m + shiftBy; if (n && t + 30 > n.at && t < n.at + n.len) continue;
+      const bpm = mean((r.hr || []).slice(m / 5, m / 5 + 6)), st = (r.st || []).slice(m / 15, m / 15 + 2).reduce((s, x) => s + x, 0);
+      if (bpm !== null) o.push(`${clock(m)} ${Math.round(bpm)}${st ? ` · ${st} steps` : ''}`);
+    }
+    return o; };
+  out.heart_evening_before = line(back, 1020); out.heart_this_day = line(day, 0);
+  out.units = 'heart: beats a minute, averages from each time shown; HRV: ms; oxygen: %. Restless moments are Google\'s short awakenings: stirring that is not counted as awake.';
+  return JSON.parse(JSON.stringify(out));
+}

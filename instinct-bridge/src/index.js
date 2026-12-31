@@ -25,8 +25,8 @@
    SMS Forwarder app; it opens that one address and nothing else (money-texts.js).
    ============================================================ */
 import { handleMcp } from './mcp.js';
-import { HEALTH_KEY, healthReady, connectLink, healthCallback, syncHealth, healthView } from './health.js';
-import { syncDetail, detailDay } from './health-detail.js';
+import { HEALTH_KEY, healthReady, connectLink, healthCallback, syncHealth, healthView, nightView } from './health.js';
+import { RAW_KEY, syncDetail, detailDay } from './health-detail.js';
 import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, keepDropped, textView, reversedBy, otherHalf, ANSWERS,
          SPEND_CATS, CAT_LABEL, readCat, catOf, catView, spends, isCash, cashLeft, needsTag, splitAdd } from './money-texts.js';
 
@@ -880,8 +880,9 @@ const ROUTES = {
 
   /* ---- Google Health (Fitbit): health.js ---- */
   'GET /api/google-health': async ctx => ({ health: healthView((await ctx.fs.get(HEALTH_KEY)).value, ctx.today) }),
+  'GET /api/google-health/night': async ctx => { const k = parseDate(ctx, ctx.q('date')), [h, raw] = await Promise.all([ctx.fs.get(HEALTH_KEY), ctx.fs.get(RAW_KEY)]); return { night: nightView(h.value, raw.value, k) }; },
   'POST /api/google-health/sync': async ctx => syncHealth(ctx, change, blankDay, stamp),
-  'POST /api/google-health/detail': async ctx => { const d = new Date(Date.now() + ctx.offset * 60000); return syncDetail(ctx, change, blankDay, stamp, detailDay(ctx.today, d.getUTCHours() * 60 + d.getUTCMinutes())); },
+  'POST /api/google-health/detail': async ctx => { const d = new Date(Date.now() + ctx.offset * 60000); return syncDetail(ctx, change, blankDay, stamp, detailDay(ctx.today, d.getUTCHours() * 60 + d.getUTCMinutes(), (await ctx.fs.get(HEALTH_KEY)).value)); },
   'POST /api/google-health/connect': async ctx => {
     if (!healthReady(ctx.env)) throw new Bad('The bridge has no HEALTH_CLIENT_ID and HEALTH_CLIENT_SECRET set.', 500);
     return { open: await connectLink(ctx.env), how: 'Open this link in a browser, choose the Google account the Google Health app uses, tick every box, then press Connect. It works for one hour.' };
@@ -1109,5 +1110,6 @@ const HELP = [
   'GET  /api/people?q=&tag=&kind= · GET /api/person?id|match · POST /api/person {name, role?, kind?, tags?, about?, reach?} · PATCH /api/person {id|match, name?, role?, kind?, tags?|add_tags?|remove_tags?, about?|about_append?, reach?|add_reach?} · POST /api/person/talk {id|match, date?, text} · PATCH /api/person/talk {id|match, talk, text?|append?, date?}',
   'GET  /api/duolingo — German on Duolingo: streak, XP today, the last 14 days (synced every 5 minutes; the German task ticks itself)',
   'GET  /api/google-health — sleep, resting heart rate, HRV, blood oxygen, breathing and steps from Google Health (synced every 5 minutes; sleep fills itself in)',
+  'GET  /api/google-health/night?date=… — one night in full: stages, restless moments, heart rate, HRV and oxygen by the clock, with the evening before and your usual',
   'GET  /api/log — recent changes made through here · POST /api/undo — take the last one back (not bank texts: answer those again instead)',
 ];

@@ -97,7 +97,9 @@ def settled(q, day, answered):
 
 def waiting(day, asks, answered, minute):
     """(questions to answer now, oldest first; the ones still to come today)"""
-    left = [q for q in plan(day, asks) if not settled(q, day, answered)]
+    every = plan(day, asks)
+    poured = [q for q in every if q.get("water") and q["from"] <= minute]     # several water questions due: only the newest is asked
+    left = [q for q in every if q not in poured[:-1] and not settled(q, day, answered)]
     return [q for q in left if q["from"] <= minute], [q for q in left if q["from"] > minute]
 
 

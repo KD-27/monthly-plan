@@ -4,7 +4,7 @@
    The phone's SMS Forwarder app sends each bank text to POST /api/sms, with
    its own key (SMS_KEY), apart from Instinct's. The text is read here:
 
-     card / debit-card purchase, online payment, ATM withdrawal (+ its fee),
+     credit / debit-card purchase, online payment, ATM withdrawal (+ its fee),
      any other debit                 → added to that day's spending at once
      money coming in                 → pending: income, or not?
      a debit that looks like a transfer → pending: spending, or a move
@@ -41,6 +41,7 @@ function textDate(t){
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   return `${y}-${pad(mo)}-${pad(d)}`;
 }
+const MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 const field = (t, re) => { const m = t.match(re); return m ? m[1].replace(/[-\s]+$/g, '').replace(/\s{2,}/g, ' ').trim() : null; };
 const tidyPlace = p => p ? p.replace(/,\s*(LK|LKA)\b.*$/i, '').replace(/-{2,}.*$/, '').trim() || null : null;
 
@@ -58,6 +59,21 @@ const isOneTimeCode = t => /\b(OTP|one[- ]time (pass(word|code)?|code)|verificat
 const OWN = /SOLO\s*Wallet|wallet\s*top-?up|^\s*re(load)?\s*$|\bTRTR\b/i;
 // money put into a fixed deposit (the wording is a guess until a real one comes in)
 const DEPOSIT = /\b(fixed|term|time)\s*dep(osit)?s?\b|\bF\.?D\.?(?=\s|$|\/|-|:)/i;
+
+/** HNB — bought on the credit card: "HNB SMS Alert VC : **1234 :SHOP NAME COLOMBO (Apprx) LKR 2,860.00
+    (10-Dec-2026 06:53:07 PM) Av.Bal : …" (that balance is the credit left, not money). Words of money coming
+    back aren't taken for a purchase: no such text has been seen yet, so one waits and asks. */
+const CREDIT = /SMS\s*Alert\s+[A-Z]{2}\s*:\s*\**\s*\d{4}\s*:\s*(.+?)\s*\(Appr?o?x?\.?\)\s*([A-Z]{3})\s*([\d,]+(?:\.\d+)?)(?:\s*\((\d{1,2})-([A-Z]{3})-(\d{4}))?/i;
+export function creditBuy(text){
+  const m = String(text || '').match(CREDIT);
+  if (!m || /\b(revers|refund|cancel|credited|payment received)/i.test(text)) return null;
+  const mo = m[5] ? MON.indexOf(m[5].toLowerCase()) + 1 : 0, currency = m[2].toUpperCase(), amount = amountOf(m[3]);
+  if (!amount) return null;
+  return { kind: currency === 'LKR' ? 'spend' : 'foreign', amount, ...(currency === 'LKR' ? {} : { currency }), how: 'credit card',
+           place: m[1].replace(/\s+/g, ' ').trim().slice(0, 60), date: mo ? `${m[6]}-${pad(mo)}-${pad(Number(m[4]))}` : null };
+}
+/** Bought on the credit card: it is spending on its day, but only the bill's payment leaves the bank. Same as onCredit() in index.html. */
+export const onCredit = x => x.how === 'credit card';
 
 /** What a bank text says. kind: spend | atm | credit | transfer | unknown | skip (with why) | code */
 export function readText(raw){
@@ -82,6 +98,8 @@ export function readText(raw){
     if (amount) return { kind: 'reversal', amount, place: tidyPlace(field(t, /Location\s*:\s*([^,]+(?:,\s*[A-Z]{2,3})?)/i)),
                          date: textDate(field(t, /Date\s*:\s*([\d./-]+)/i) || t) };
   }
+
+  const cc = creditBuy(t); if (cc) return cc;
 
   // HNB — card bill paid (from the account, and the card's own thank-you): the swipes were counted already
   if (/thank you for your payment/i.test(t) && /card/i.test(t))
@@ -164,7 +182,7 @@ const KIND_WORDS = { spend: 'Spent', atm: 'ATM withdrawal', credit: 'Money in', 
 /** In LKR — except a foreign payment not answered yet, which is still in its own currency (x.currency). */
 export const totalOf = x => Math.round(((x.amount || 0) + (x.fee || 0)) * 100) / 100;
 export function textTitle(x){
-  const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : null;
+  const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : x.how === 'credit card' ? 'Credit card' : null;
   if (x.kind === 'skip') return x.why ? x.why[0].toUpperCase() + x.why.slice(1) : 'No money moved';
   if (x.kind === 'atm') return 'ATM withdrawal' + (x.place ? ' · ' + x.place : '');
   if (x.kind === 'reversal') return 'Refund' + (x.place ? ' · ' + x.place : '');
@@ -298,6 +316,7 @@ export function keepDropped(x, monthOf, cardLines = []){
     if (isSplit(x)){ c = {}; for (const q of x.split) c[q.cat] = (c[q.cat] || 0) + q.amt; if (x.fee) c.other = (c.other || 0) + x.fee; if (cashLeft(x) > 0) c.cash = cashLeft(x); }
     e = { ...e, tx: { [x.id]: txAmt(x), ...(e.tx || {}) } };
     if (c) e.tc = { ...(e.tc || {}), [x.id]: c };
+    if (onCredit(x)) e.cr = { ...(e.cr || {}), [x.id]: 1 };          // still known as bought on the credit card
     return e; } }];
   if (x.status === 'logged' && x.as === 'card' && !x.led) return [{ key: '_finance', what: 'card payment kept', fn: f => {
     const id = monthOf(x.date), m = f && f[id]; if (!m || (m.paid && x.id in m.paid)) return f;

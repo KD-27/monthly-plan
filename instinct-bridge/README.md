@@ -28,7 +28,7 @@ connector needs no sign-in, so treat the whole address like a password. Claude C
 `https://<worker>.workers.dev/mcp` with the header `Authorization: Bearer <MCP_SECRET>`. With no
 `MCP_SECRET` set, or the wrong one, `/mcp` answers 404 like any unknown page.
 
-It offers 33 tools, each one of the REST actions below (same rules, change log and undo):
+It offers 35 tools, each one of the REST actions below (same rules, change log and undo):
 
 | Area | Tools |
 |---|---|
@@ -36,7 +36,7 @@ It offers 33 tools, each one of the REST actions below (same rules, change log a
 | Notes | `list_notes`, `add_note`, `edit_note`, `delete_note` |
 | Deadlines | `list_deadlines`, `add_deadline`, `edit_deadline`, `delete_deadline` |
 | Mind maps | `list_mind_maps`, `get_mind_map`, `create_mind_map`, `edit_mind_map`, `delete_mind_map` |
-| Money | `list_money_texts`, `answer_money_text`, `tag_spending`, `split_cash` |
+| Money | `list_money_texts`, `answer_money_text`, `tag_spending`, `split_cash`, `update_savings` |
 | Network | `list_people`, `get_person`, `add_person`, `update_person`, `add_conversation`, `edit_conversation` |
 | German | `get_german` |
 | Health | `get_health`, `get_night`, `connect_health` |
@@ -103,6 +103,7 @@ else, and works while the bridge is read-only. `src/money-texts.js` reads the te
 | The text | What happens |
 |---|---|
 | Card purchase, online payment (HNB *SMS ALERT: PURCHASE / INTERNET*), any other debit | added to that day's spending |
+| Credit card purchase (*HNB SMS Alert VC : \*\*1234 :SHOP (Apprx) LKR …*) | added to that day's spending, marked as on the credit card (`how: 'credit card'`), so the app leaves it out of *Left the bank* until the bill is paid. Ones that came in before 1 Jan 2027 are named, and a waiting one counted, by the 5-minute job |
 | ATM withdrawal | added to that day's spending, with the ATM fee |
 | Money in (*credited*) | waits: income, or not? Income dated from the 25th counts for the next month (the salary), keeping its date — `incomeMonth()`, the same rule as the app's |
 | A debit whose reason looks like a transfer (MB:…, CEFT …) | waits: an expense, a credit-card payment, or my own money? |
@@ -207,6 +208,7 @@ All take and return JSON; every request needs `Authorization: Bearer <API_SECRET
 | `GET/POST/PATCH/DELETE /api/mindmap(s)` | `{title, branches, deadline?}` · `{id\|match, add?:{under?, items}, tick?, untick?, rename?, remove?}` |
 | `GET /api/money-texts?status=` · `POST /api/money-text` | bank texts (pending, logged, skipped, all, to_tag) · `{id\|match, as: daily\|income\|card\|none}` |
 | `POST /api/spending-tag` · `POST /api/cash-split` | an expense's category `{id\|match, date?, category, note?}` · ATM cash `{id\|match?, parts:[{amount?, category, note?}], remove?}` |
+| `POST /api/savings` | the savings account with no maturity date: `{add \| balance, date?, match?}` — interest up to that day is added first |
 | `POST /api/sms` | the phone's bank texts — `SMS_KEY` only (see above) |
 | `GET/POST /api/desk` | the desktop card — `DESK_KEY` only, open while the REST API is read-only: today's tasks, gym, water and score · `{date, done?:[ids], undone?:[ids], gym?, water_add_ml?}` for today |
 | `GET /api/log` · `POST /api/undo` | recent changes · take the last one back (not bank texts) |

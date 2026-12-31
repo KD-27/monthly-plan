@@ -27,7 +27,7 @@
 import { handleMcp } from './mcp.js';
 import { HEALTH_KEY, healthReady, connectLink, healthCallback, syncHealth, healthView, nightView } from './health.js';
 import { RAW_KEY, syncDetail, detailDay } from './health-detail.js';
-import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, keepDropped, textView, reversedBy, otherHalf, ANSWERS,
+import { SMS_KEY, readText, readForwarded, maskNumbers, effects, trimList, keepDropped, creditBuy, textView, reversedBy, otherHalf, ANSWERS,
          SPEND_CATS, CAT_LABEL, readCat, catOf, catView, spends, isCash, cashLeft, needsTag, splitAdd } from './money-texts.js';
 
 /* ---- the app's fixed rules (index.html → CONFIG / SCORING) ---- */
@@ -719,7 +719,16 @@ const ROUTES = {
       await setText(ctx, x.id, cur => { still = cur.status === 'skipped'; return still ? next : cur; });
       if (still) await applyAnswer(ctx, next, null, 'card');
     }
-    return { converted: waiting.length ? await convertForeign(ctx, waiting) : [], card_bills: bills.length };
+    // credit card purchases that came in before their texts could be read: named, and a waiting one is counted
+    const credit = list.filter(x => x.kind === 'unknown' && creditBuy(x.text));
+    for (const x of credit){
+      const { date, ...r } = creditBuy(x.text), named = { ...x, ...r };
+      if (x.status === 'pending' && r.kind === 'spend') Object.assign(named, { status: 'logged', as: 'daily', led: 1 });
+      let still = true;
+      await setText(ctx, x.id, cur => { still = cur.kind === 'unknown' && cur.status === x.status && cur.as === x.as; return still ? { ...cur, ...named, cat: cur.cat, note: cur.note } : cur; });
+      if (still && named.status !== x.status) await applyAnswer(ctx, named, null, 'daily');
+    }
+    return { converted: waiting.length ? await convertForeign(ctx, waiting) : [], card_bills: bills.length, credit_card: credit.length };
   },
   'GET /api/money-texts': async ctx => {
     const list = (await ctx.fs.get(SMS_KEY)).value || [], want = ctx.q('status') || 'pending';
@@ -922,6 +931,30 @@ const ROUTES = {
     return { open: await connectLink(ctx.env), how: 'Open this link in a browser, choose the Google account the Google Health app uses, tick every box, then press Connect. It works for one hour.' };
   },
 
+  /* money put into, or taken out of, a savings account with no maturity date (a money market account): its balance
+     as grown to that day, plus or minus it, becomes the new balance from that day. A fixed deposit isn't changed here. */
+  'POST /api/savings': async ctx => {
+    const b = ctx.body, add = b.add == null ? null : Number(b.add), set = b.balance == null ? null : Number(b.balance);
+    if ((add === null) === (set === null)) throw new Bad('Give "add" (LKR put in, or a minus for money taken out) or "balance" (what the bank shows now) — one of them.');
+    if (add !== null ? !Number.isFinite(add) || !add : !Number.isFinite(set) || set < 0) throw new Bad('That isn\'t an amount.');
+    const on = parseDate(ctx, b.date);
+    if (on > ctx.today) throw new Bad("That day hasn't happened yet.");
+    let out;
+    await change(ctx, '_deposits', add !== null ? `savings ${add > 0 ? '+' : '−'}${Math.abs(add)}` : `savings balance ${set}`, cur => {
+      const list = Array.isArray(cur) ? cur : [], open = list.filter(x => !x.matures), m = String(b.match ?? '').toLowerCase().trim();
+      const hits = open.filter(x => !m || x.bank.toLowerCase().includes(m)), options = open.map(x => ({ bank: x.bank, balance: x.amt, as_of: x.asOf }));
+      if (hits.length !== 1) throw new Bad(hits.length ? 'More than one savings account fits — which one? Give "match", words of its name.' : 'No savings account like that (fixed deposits are changed in the app).', hits.length ? 409 : 404, { options });
+      const x = hits[0];
+      if (x.asOf && on < x.asOf) throw new Bad(`Its balance is already from ${x.asOf}, which is later than that. Use a day from then on, or give the "balance" the bank shows.`);
+      const grown = Math.round(savingsOn(x, on) * 100) / 100, amt = Math.round((set !== null ? set : grown + add) * 100) / 100;
+      if (amt < 0) throw new Bad(`There is only about ${grown} in it.`);
+      out = { bank: x.bank, was: x.amt, was_on: x.asOf || null, interest_since: Math.round((grown - x.amt) * 100) / 100, ...(add !== null ? { [add > 0 ? 'put_in' : 'taken_out']: Math.abs(add) } : {}), balance: amt, on,
+              ...(x.rate ? { interest_a_day: Math.round((savingsOn({ ...x, amt, asOf: on }, addDaysKey(on, 1)) - amt) * 100) / 100 } : {}) };
+      return list.map(y => y === x ? { ...y, amt, asOf: on } : y);
+    });
+    return { savings: out };
+  },
+
   'GET /api/log': async ctx => ({ changes: (await ctx.fs.recent(Math.min(Number(ctx.q('limit')) || 10, 30))).map(e => ({ at: e.at, what: e.what, undone: e.undone })) }),
   'POST /api/undo': async ctx => {
     const last = (await ctx.fs.recent(30)).find(e => !e.undone && !/^undo/.test(e.what));
@@ -934,6 +967,11 @@ const ROUTES = {
     return { undid: last.what, at: last.at };
   },
 };
+
+/** A savings account's balance on day `k`: grown at its yearly rate, less tax, since the day of its balance.
+    Same as fdNow() in index.html — change both together. */
+const savingsOn = (x, k) => x.rate && !x.matures && x.asOf && k > x.asOf
+  ? x.amt * (1 + x.rate / 100 * (1 - (x.tax || 0) / 100) * (Date.parse(k) - Date.parse(x.asOf)) / 864e5 / 365) : x.amt;
 
 /* ---- bank texts: helpers ---- */
 async function sha(s){ return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join(''); }

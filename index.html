@@ -2601,7 +2601,7 @@ function smsTitle(x){
   if (x.kind === 'skip') return x.why ? x.why[0].toUpperCase() + x.why.slice(1) : 'No money moved';
   if (x.kind === 'atm') return 'ATM withdrawal' + (x.place ? ' · ' + x.place : '');
   if (x.kind === 'reversal') return 'Refund' + (x.place ? ' · ' + x.place : '');
-  const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : null;
+  const how = x.how === 'internet' ? 'Online' : x.how === 'purchase' ? 'Card' : x.how === 'credit card' ? 'Credit card' : null;
   if (x.kind === 'cardpay') return 'Credit card bill';
   const word = { spend:'Spent', credit:'Money in', transfer:'Money out', unknown:'Bank text', foreign:'Paid abroad', own:'Own money' }[x.kind] || 'Bank text';
   return (how ? how + ' · ' : word + (x.place ? ' · ' : '')) + (x.place || '') + (x.paid ? ` (${x.paid})` : '');
@@ -2613,6 +2613,8 @@ function smsTitle(x){
    entry of their own, and move over when they are answered again. Same steps as dayCount() and
    paidCount() in instinct-bridge/src/money-texts.js — change both together. */
 const txAmt = x => Math.round(smsTotal(x)) * (x.kind === 'reversal' ? -1 : 1);
+/** Bought on the credit card: it is spending on its day, but only the bill's payment leaves the bank. Same as onCredit() in the bridge. */
+const onCredit = x => x.how === 'credit card';
 const sumOf = o => Object.values(o || {}).reduce((a, v) => a + v, 0);
 const isOldText = x => !x.led && x.status === 'logged' && !x.reversed;
 /** The part of the day's money that came from bank texts, and the part typed in (negative: typed lower than the texts). */
@@ -2719,9 +2721,10 @@ const planCat = x => { const p = planOf(x); if (!p) return null;
 const smsCat = x => x.cat || smsAutoCat(x) || planCat(x);
 /** Counted as spending (refunds taken off): what the month's categories add up. */
 const smsSpends = x => x.status === 'logged' && x.as === 'daily' && !x.reversed;
-/* Card statement lines: the card's own spending, which the bank never texts — pasted or typed in
-   from the monthly statement, kept under _finance[month].cardLines as
-   { id, date, place (the statement's words), amount (a credit is negative), cat?, note? }.
+/* Card statement lines: what the card's bank texts don't cover (instalments, fees, interest, a purchase
+   with no text) — pasted or typed in from the monthly statement, kept under _finance[month].cardLines as
+   { id, date, place (the statement's words), amount (a credit is negative), cat?, note? }. A purchase
+   already counted from its text is left out as the statement is read.
    Only the Spending tab counts them: the Statement keeps counting the bill (the Credit card line). */
 const cardLinesOf = id => { const f = (DB[FIN_KEY] || {})[id]; return f && Array.isArray(f.cardLines) ? f.cardLines : []; };
 /** Card lines whose spending counts in month 'YYYY-MM' (payday to payday). */
@@ -2732,9 +2735,10 @@ const spendItem = id => smsAll().find(t => t.id === id) || cardLinesAll().find(t
 /** Statement text → lines to keep and lines left out, with why. Reads "dd/mm/yyyy [dd/mm/yyyy] words amount [CR]"
     (CR before or after the amount). Payments to the card are left out (my own money); a purchase turned into
     instalments and its conversion credit cancel, its monthly "Instalment Principle" counting instead,
-    named after the card's plan with that monthly amount. `had`: the lines already in. `unread`: lines with a
-    date and an amount that it couldn't make out. */
-function readCardStatement(text, plans = [], had = []){
+    named after the card's plan with that monthly amount. `had`: the lines already in. `texts`: credit card
+    purchases counted from their bank texts — the same one on the statement (same amount, up to 5 days later) is
+    left out. `unread`: lines with a date and an amount that it couldn't make out. */
+function readCardStatement(text, plans = [], had = [], texts = []){
   const keep = [], out = [], unread = [];
   const re = /(\d{2})\/(\d{2})\/(\d{4})\s+(?:(\d{2})\/(\d{2})\/(\d{4})\s+)?(.+?)\s+(CR\s+)?([\d,]+\.\d{2})(\s*CR)?\s*$/i;
   for (const raw of String(text || '').split(/\r?\n/)){
@@ -2746,6 +2750,13 @@ function readCardStatement(text, plans = [], had = []){
     if (credit && /\b(payment|paymt|pymt|pmt|autopay)\b|thank you/i.test(place) && !/refund|revers/i.test(place)){ out.push({ place, amt, why: 'a payment to the card' }); continue; }
     keep.push({ date, place, amount: credit ? -amt : amt });
   }
+  const used = new Set();
+  for (const x of keep.filter(x => x.amount > 0 && !/instal?ment/i.test(x.place))){
+    const fits = texts.filter(t => !used.has(t) && Math.abs(smsTotal(t) - x.amount) < 0.01 && Math.abs(dayDiff(dateOfKeyF(x.date), dateOfKeyF(t.date)) - 2) <= 3);
+    const t = fits.sort((a, b) => Math.abs(dayDiff(dateOfKeyF(x.date), dateOfKeyF(a.date))) - Math.abs(dayDiff(dateOfKeyF(x.date), dateOfKeyF(b.date))))[0];
+    if (t){ used.add(t); x.gone = true; out.push({ place: x.place, amt: x.amount, why: 'already counted from its bank text' }); }
+  }
+  had = [...had, ...texts.map(t => ({ date: t.date, place: t.place || '', amount: smsTotal(t), note: t.note, cat: smsCat(t) }))];
   // instalment conversions: the credit and the purchase it converts drop out together
   for (const c of keep.filter(x => x.amount < 0 && /conv.*inst/i.test(x.place))){
     const buy = keep.find(x => x.amount === -c.amount && !x.gone && !/instal?ment/i.test(x.place));
@@ -2835,9 +2846,17 @@ function bankBalance(){
   const acct = (seen.find(y => y.tail === main && /^\d{4}$/.test(y.last4)) || {}).last4 || main;
   return { acct, bal: last.bal, at: last.at };
 }
+/** The part of day `k`'s money that was bought on the credit card (a text no longer kept is in the day's `cr`). */
+const creditOn = (k, texts = new Map(smsAll().map(x => [x.id, x]))) => {
+  const e = DB[k] || {};
+  let v = Object.entries(e.tx || {}).reduce((a, [t, n]) => a + ((texts.has(t) ? onCredit(texts.get(t)) : (e.cr || {})[t]) ? n : 0), 0);
+  for (const x of texts.values()) if (x.date === k && smsSpends(x) && isOldText(x) && onCredit(x)) v += txAmt(x);
+  return v;
+};
+const creditIn = id => { const texts = new Map(smsAll().map(x => [x.id, x])); return spendDays(id).reduce((a, k) => a + creditOn(k, texts), 0); };
 /** The month 'YYYY-MM' by category: [{id, label, v, color, n}] largest first, plus untagged and typed-in;
-    `all` adds big purchases and the card statement's lines: everything Spent (the Spending tab — not the
-    Statement, which lists big purchases itself and counts the card bill). */
+    `all` adds big purchases and what was bought on the credit card (its texts and the statement's lines):
+    everything Spent (the Spending tab — not the Statement, which lists big purchases itself and counts the card bill). */
 function spendByCat(id, all = false){
   const by = {}, untagged = { v: 0, n: 0 }, cash = { v: 0, n: 0 }, days = spendDays(id), texts = new Map(smsAll().map(x => [x.id, x]));
   let month = 0, fromTexts = 0, cards = 0, big = 0, bigN = 0;
@@ -2854,6 +2873,7 @@ function spendByCat(id, all = false){
     month += e.money || 0;
     if (all) for (const b of e.big || []){ big += b.amt; bigN++; }
     for (const [t, v] of Object.entries(e.tx || {})){
+      if (!all && (texts.has(t) ? onCredit(texts.get(t)) : (e.cr || {})[t])) continue;
       if (texts.has(t)){ count(texts.get(t), v); continue; }
       const c = (e.tc || {})[t];                       // the text itself is no longer kept: the day has its category
       fromTexts += v;
@@ -2861,7 +2881,9 @@ function spendByCat(id, all = false){
     }
   }
   const inMonth = new Set(days);
-  for (const x of texts.values()) if (smsSpends(x) && isOldText(x) && inMonth.has(x.date)) count(x, txAmt(x));
+  for (const x of texts.values()) if (smsSpends(x) && isOldText(x) && inMonth.has(x.date) && (all || !onCredit(x))) count(x, txAmt(x));
+  const credit = creditIn(id);
+  if (!all) month -= credit;
   if (all) for (const x of cardLinesIn(id)){ cards += x.amount; add(x.amount, smsCat(x)); }
   // more given back than spent makes a row negative: it is taken off, not left out
   const rows = SPEND_CATS.filter(c => by[c.id] && Math.round(by[c.id].v)).map(c => ({ id: c.id, label: c.label, v: by[c.id].v, n: by[c.id].n, color: CAT_COLOR[c.id] }));
@@ -2870,17 +2892,19 @@ function spendByCat(id, all = false){
   if (big) rows.push({ id: 'big', label: 'Big purchases', v: big, n: bigN, cls: 'sw-big' });
   const hand = Math.round(month - fromTexts);
   if (hand) rows.push({ id: 'hand', label: hand > 0 ? 'Typed in by hand' : 'Taken off by hand', v: hand, n: 0, cls: 'sw-hand' });
-  return { rows, total: month + cards + big, daily: month, cards, big, plus: rows.reduce((a, r) => a + Math.max(0, r.v), 0),
+  return { rows, total: month + cards + big, daily: all ? month - credit : month, cards: cards + (all ? credit : 0), big, plus: rows.reduce((a, r) => a + Math.max(0, r.v), 0),
            bar: rows.filter(r => r.v > 0), ranked: rows.slice().sort((a, b) => b.v - a.v) };
 }
 
 /* A month has two totals, and they answer different questions — never add them together:
-   Left the bank = daily spending + big purchases + the card bill (what went out of the account);
+   Left the bank = daily spending (less what the credit card paid for) + big purchases + the card bill (what went out of the account);
    Spent         = daily spending + big purchases + what was bought on the card (what I bought).
-   Paying the card only moves money; the buying is the spending. */
+   Paying the card only moves money; the buying is the spending. A credit card purchase the bank texted is
+   already inside daily spending, on its day; the statement's lines are the rest of the card. */
 function monthTotals(id){
   const r = monthMoney(Number(id.slice(0, 4)), Number(id.slice(5, 7)) - 1), f = finPeek(id), cards = cardLinesIn(id).reduce((a, x) => a + x.amount, 0);
-  return { left: r.total + r.bigTotal + f.card, spent: r.total + r.bigTotal + cards,
+  const credit = creditIn(id);
+  return { credit, left: r.total - credit + r.bigTotal + f.card, spent: r.total + r.bigTotal + cards,
            unpaid: id >= key(today()).slice(0, 7) ? Math.max(0, f.due - f.paid) : 0 };   // a past month's typed bill is taken as paid
 }
 const signed = v => `${v < 0 ? '− ' : ''}${LKR(Math.abs(v))}`;
@@ -4665,7 +4689,7 @@ function renderTexts(){
           <button class="big-save" id="clAdd" type="button">Add</button>
         </div>
       </details>
-      <div class="isub">The card's spending, which the bank doesn't text — counted in the split above. Payments to the card and purchases turned into instalments are left out (each month's instalment counts instead). “Left the bank”, on the Statement, counts the bill itself.</div>
+      <div class="isub">Instalments, fees and anything else the bank didn't text — counted in the split above. Purchases it texted count by themselves on their day, and are left out here. Payments to the card and purchases turned into instalments are left out (each month's instalment counts instead). “Left the bank”, on the Statement, counts the bill itself.</div>
     </div>`;
 
   pane.innerHTML = `
@@ -4708,7 +4732,7 @@ function renderTexts(){
     const plans = ccPeek().flatMap(c => c.plans || []);
     pane.querySelector('.cl-paste').addEventListener('click', ev => ev.stopPropagation());
     clRead.addEventListener('click', () => {
-      const r = readCardStatement(pane.querySelector('#clText').value, plans, cardLinesAll());
+      const r = readCardStatement(pane.querySelector('#clText').value, plans, cardLinesAll(), smsAll().filter(x => onCredit(x) && smsSpends(x)));
       if (!r.keep.length && !r.out.length && !r.unread.length){ pane.querySelector('#clMsg').textContent = 'No lines with a date and an amount found.'; return; }
       const n = addCardLines(r.keep);
       const months = [...new Set(r.keep.map(x => MONTHS[Number(x.date.slice(5, 7)) - 1].slice(0, 3)))].join(', ');
@@ -4997,7 +5021,7 @@ function renderStatement(){
 
   // where it went — fixed category order so colour follows the category, never its size
   const parts = [
-    { id:'daily', label:'Daily spending', v:r.total },
+    { id:'daily', label:'Daily spending', v:r.total - tot.credit },
     { id:'big',   label:'Big purchases',  v:r.bigTotal },
     { id:'card',  label:'Credit card',    v:f.card },
   ];
@@ -5018,7 +5042,7 @@ function renderStatement(){
   const stmt = lines.map(x=>`
       <div><span class="d">${x.lab || mon + ' ' + x.d}</span><span class="n">${escHtml(x.n)}</span>
         <span class="a ${x.in ? 'in' : ''}">${x.in ? '+' : '−'} ${LKR(x.a)}</span></div>`).join('')
-    + (r.days ? spendByCat(id).ranked.map(c => `<div><span class="d">${mon}</span><span class="n">${c.label}${c.id === 'hand' ? '' : ` · ${c.n}`}</span>
+    + (r.days && r.total !== tot.credit ? spendByCat(id).ranked.map(c => `<div><span class="d">${mon}</span><span class="n">${c.label}${c.id === 'hand' ? '' : ` · ${c.n}`}</span>
         <span class="a ${c.v < 0 ? 'in' : ''}">${c.v < 0 ? '+' : '−'} ${LKR(Math.abs(c.v))}</span></div>`).join('') : '')
     + (f.card ? `<div><span class="d">${mon}</span><span class="n">Credit card</span>
         <span class="a">− ${LKR(f.card)}</span></div>` : '');
@@ -5047,7 +5071,7 @@ function renderStatement(){
       <h4>Daily spending</h4>
       ${spendDayChart(r)}
       <div class="isub"><b>${LKR(r.total / r.days)}</b> a day on average over ${r.days} logged day${r.days===1?'':'s'}
-        · ${over} day${over===1?'':'s'} above ${LKR(MONEY_BUDGET)}</div>
+        · ${over} day${over===1?'':'s'} above ${LKR(MONEY_BUDGET)}${tot.credit ? `. <b>${LKR(tot.credit)}</b> of it went on the credit card, so it leaves the bank with the card bill` : ''}</div>
     </div>` : ''}
     <div class="ibox">
       <h4>Statement</h4>

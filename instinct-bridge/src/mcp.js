@@ -77,6 +77,9 @@ const TOOLS = {
   split_cash: ['POST', '/api/cash-split', 'Split an ATM withdrawal into what the cash went on. A part with no amount takes all that is left; the ATM fee goes under Other by itself. Leave out id/match when only one withdrawal has cash left. remove takes a part back (its number, words from it, or "all").',
     obj({ ...PICK, match: str('The withdrawal: its amount (e.g. "5030") or place.'), parts: { type: 'array', items: obj({ amount: num('LKR (leave out for all the rest).'), category: str('A spending category.'), note: str('What it was.') }, ['category']) }, remove: str('A part to take off: its number, words from it, or "all".') }), WRITE],
 
+  update_savings: ['POST', '/api/savings', 'Put money into, or take it out of, my savings account (the money market one, not a fixed deposit): its balance with the interest up to that day, plus or minus the amount. Moving money there is not spending. Money never enters the score.',
+    obj({ add: num('LKR put in; a minus for money taken out.'), balance: num('Or: the exact balance the bank shows.'), date: DATE, match: str("Words from the account's name, when there is more than one.") }), WRITE],
+
   /* ---- network ---- */
   list_people: ['GET', '/api/people', 'People in the network: name, what they do, kind, tags, when we last talked. Filter by words, a tag or a kind.', obj({ q: str('Words to look for (name, work, about, tags, contacts, conversations).'), tag: str('Only people with this tag.'), kind: str(KINDS.join(' | ')) }), READ],
   get_person: ['GET', '/api/person', 'One person in full: about, contact lines, and every conversation (newest first).', obj({ ...PICK, match: str('Their name, or part of it.') }), READ],

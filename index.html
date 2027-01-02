@@ -221,6 +221,9 @@ button.fin-tile:hover{ border-color:var(--line-2); }
 .goal-tile .goal-bar{ width:100%; height:8px; margin:9px 0 3px; }
 .goal-tile.bad .goal-bar i{ background:var(--bad); } .goal-tile.hit .goal-bar i{ background:var(--gold); }
 .goal-tile .goal-say{ margin-top:7px; font-size:13px; } .goal-tile.hit .goal-say{ color:var(--gold); }
+.wish-tile{ font:inherit; color:inherit; text-align:left; cursor:pointer; transition:transform .22s var(--spring), box-shadow .25s; }
+.wish-tile:hover{ transform:translateY(-1px); box-shadow:var(--shadow-md); }
+.wish-tile .sub{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .goal-say{ font-weight:650; color:var(--good-ink); }
 .goal-say.bad{ color:var(--bad-ink); }
 .goal-t{ width:100%; margin-top:8px; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
@@ -470,13 +473,10 @@ button.fin-tile:hover{ border-color:var(--line-2); }
      so a month with one tile doesn't grow a slab */
   #view-calendar .month-summary{ --gap:clamp(8px,1.4vh,12px); grid-area:side; align-self:stretch; margin-top:0;
     display:flex; flex-direction:column; gap:var(--gap); }
-  #view-calendar .month-summary .stat,
-  #view-calendar .month-summary:empty::before{ flex:0 0 calc((100% - 4 * var(--gap)) / 5); min-height:0;
+  #view-calendar .month-summary .stat{ flex:0 0 calc((100% - 4 * var(--gap)) / 5); min-height:0;
     display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:6px 16px;
     border-radius:var(--r-lg); }
   #view-calendar .month-summary .goal-tile{ flex-basis:calc((100% - 4 * var(--gap)) / 5 * 2 + var(--gap)); align-items:stretch; }
-  #view-calendar .month-summary:empty::before{ content:'Nothing logged this month yet'; font-size:12px; color:var(--ink-3);
-    border:1.5px dashed var(--line-2); }
 }
 @media (max-width:900px){
   #view-calendar.is-active{ grid-template-columns:auto; grid-template-areas:"card" "legend" "side"; }
@@ -1196,12 +1196,29 @@ button.fin-tile:hover{ border-color:var(--line-2); }
   opacity:0; transform:scale(.97) translateY(8px); pointer-events:none; visibility:hidden; transition:opacity .3s var(--ease), transform .35s var(--ease-out), visibility 0s .35s; }
 .hp.on{ opacity:1; transform:none; pointer-events:auto; visibility:visible; transition-delay:0s; }
 /* the target's window: the same, but only as big as what is in it */
-#tgScrim{ z-index:58; }
+#tgScrim, #wlScrim{ z-index:58; }
 .hp.tg{ inset:0; margin:auto; width:min(940px, 93vw); height:fit-content; max-height:93vh; }
 .hp.tg .mm-kick{ color:var(--good-ink); } .hp.tg .hp-body{ flex:0 1 auto; padding:18px 22px 22px; scrollbar-gutter:auto; }
 .tg-in{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:14px; align-items:start; } .tg-l{ display:grid; gap:14px; }
 .tg .goal-t{ font-size:13.5px; } .tg .goal-t td{ padding:9px 0; } .tg .goal-t tr.nt td{ padding:0 0 9px; font-size:12px; } .tg .goal-t th{ font-size:11.5px; } .tg .isub{ font-size:12.5px; line-height:1.5; }
 @media (max-width:800px){ .tg-in{ grid-template-columns:minmax(0,1fr); } }
+/* the wish list: the target's window, with a numbered card for each thing */
+.wl-list{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; margin:0; padding:0; list-style:none; }
+.wl-list li{ display:flex; align-items:center; gap:13px; min-width:0; padding:11px 12px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); }
+.wl-no{ flex:none; width:22px; font-size:17px; font-weight:700; letter-spacing:-.02em; text-align:center; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+.wl-pic{ flex:none; width:84px; height:84px; padding:0; border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; display:grid; place-items:center; background:#fff; cursor:zoom-in; }
+.wl-pic img{ display:block; width:100%; height:100%; object-fit:contain; }
+.wl-pic.none{ background:var(--surface-2); border-style:dashed; border-color:var(--line-2); color:var(--ink-3); font-size:11px; line-height:1.3; cursor:default; }
+.wl-txt{ flex:1; min-width:0; }
+.wl-txt b{ display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-size:14.5px; font-weight:650; line-height:1.3; letter-spacing:-.01em; }
+.wl-txt a{ display:inline-block; max-width:100%; margin-top:4px; padding:3px 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; font-weight:600; color:var(--good-ink); text-underline-offset:2px; }
+.wl-txt span{ display:block; margin-top:4px; font-size:13px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+.wl-none{ padding:34px 16px; text-align:center; font-size:13.5px; line-height:1.55; color:var(--ink-3); }
+#wlBig{ position:fixed; inset:0; z-index:70; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:24px; background:rgba(20,17,13,.86); cursor:zoom-out; }
+#wlBig.on{ display:flex; }
+#wlBig img{ width:min(1000px, 92vw, 82vh); aspect-ratio:1; object-fit:contain; background:#fff; border-radius:var(--r-lg); }
+#wlBig b{ max-width:92vw; color:#fff; font-size:15px; font-weight:600; text-align:center; overflow-wrap:anywhere; }
+@media (max-width:800px){ .wl-list{ grid-template-columns:minmax(0,1fr); } }
 .hp .mm-kick{ color:var(--bad-ink); } .hp .x-btn{ margin-left:0; }
 .hp-nav{ display:flex; align-items:center; gap:4px; } .hp-nav span{ min-width:86px; text-align:center; font-size:13px; font-weight:600; }
 .hp-nav button{ width:32px; height:32px; border-radius:50%; font-size:18px; color:var(--ink-2); } .hp-nav button:hover{ background:var(--hover); } .hp-nav button:disabled{ opacity:.3; pointer-events:none; }
@@ -1960,7 +1977,7 @@ textarea.nw-in[name=text]{ min-height:150px; }
 :root.phone .topbar{ gap:10px; margin-bottom:14px; }
 :root.phone .brand{ gap:8px; }
 :root.phone #view-calendar.is-active{ width:auto; display:block; }
-:root.phone .month-summary{ grid-template-columns:1fr 1fr; }
+:root.phone .month-summary{ grid-template-columns:1fr 1fr; } :root.phone .month-summary .goal-tile{ grid-column:1 / -1; } :root.phone .wish-tile{ min-width:0; }
 :root.phone .demo-bar{ border-radius:var(--r-lg); font-size:12.5px; padding:10px 14px; }
 
 /* Notes and Deadlines: the side columns, full width, scrolling as one page */
@@ -2223,6 +2240,18 @@ textarea.nw-in[name=text]{ min-height:150px; }
   </div>
   <div class="hp-body" id="tgBody"></div>
 </div>
+
+<div class="scrim" id="wlScrim"></div>
+<div class="hp tg wl" id="wl" role="dialog" aria-modal="true" aria-label="Wish list">
+  <div class="mm-bar">
+    <div class="mm-ttl"><div class="mm-kick">Things I want<em id="wlN"></em></div><h2>Wish list</h2></div>
+    <button class="x-btn" id="wlClose" type="button" aria-label="Close">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="hp-body" id="wlBody"></div>
+</div>
+<div id="wlBig" role="dialog" aria-modal="true" aria-label="Picture"><img id="wlBigImg" alt="" referrerpolicy="no-referrer"><b id="wlBigName"></b></div>
 
 <div class="scrim" id="hpScrim"></div>
 <div class="hp" id="hp" role="dialog" aria-modal="true" aria-label="Health">
@@ -2591,6 +2620,9 @@ const fdWrite = () => Array.isArray(DB[FD_KEY]) ? DB[FD_KEY] : (DB[FD_KEY] = [])
    card: it's charged to the credit card, so it is inside the card bill and isn't taken off the bank again.
    One nobody marks paid counts as paid BILL_LATE days after it was due — so ignoring this list can't drag the number down. */
 const BILL_KEY = '_bills', BILL_LATE = 10;
+/* The wish list, in order (its place is its number): { id, name, price? (LKR), link?, img? (a picture's web address), added }.
+   Read only here: Claude keeps it, through the bridge. It never counts as money. */
+const WISH_KEY = '_wishes';
 const billsAll = () => Array.isArray(DB[BILL_KEY]) ? DB[BILL_KEY] : [];
 const billsWrite = () => Array.isArray(DB[BILL_KEY]) ? DB[BILL_KEY] : (DB[BILL_KEY] = []);
 /** The due days still open: every one before `end`, or the next one alone when that is later. */
@@ -3469,6 +3501,7 @@ function cloudRedraw(keys){
   if (ks.includes(HL_KEY) || ks.includes(HR_KEY) || ks.includes(BODY_KEY)) applyPrefs();                  // new numbers from the Fitbit
   if (ks.includes(DUO_KEY)) applyPrefs();                 // a new Duolingo snapshot: the tile, and the panel if open
   if (tgEl.classList.contains('on')) renderGoal();
+  if (wlEl.classList.contains('on')) renderWishes();
   if (currentView === 'analytics') renderAnalytics();
   if (openDate && (ks.includes(key(openDate)) || (ks.includes(HL_KEY) && key(openDate) === key(today())))){ renderSheetBody(key(openDate)); updateScoreBar(key(openDate)); }
   announceRankChange();
@@ -3603,6 +3636,9 @@ function seedDemo(){
   { const c = (n, w, belly, pct, lv) => { const d = addDays(hpDate(hpMon(key(today()))), n * 7 - 1); return { date:key(d), weight_kg:w, belly_in:belly, neck_in:15, body_fat_pct:pct, levels:{ 'Lower belly':4, 'Love handles':3, 'Upper belly':3, Chest:2, 'Lower back':2, 'Upper back':2, 'Upper arms':1, Buttocks:2, Thighs:2, Forearms:1, 'Lower legs':1, 'Neck and chin':1, ...lv } }; };
     const checks = [c(-2, 90.4, 38.5, 25.4, { 'Love handles':4 }), c(-1, 90.1, 38.2, 25.0, {}), c(0, 89.4, 37.8, 24.4, {})].map(x => { const f = Math.round(x.weight_kg * x.body_fat_pct / 10) / 10; return { ...x, fat_kg:f, other_kg:Math.round((x.weight_kg - f) * 10) / 10 }; });
     DB['_body'] = { goals:[{ body_fat_pct:22, belly_in:36.2, weight_kg:86.7 }, { body_fat_pct:18, belly_in:34, weight_kg:82.4 }], checks }; }
+  // three made-up wishes: everything, no picture, a name only
+  DB[WISH_KEY] = [{ id:'demoW1', name:'Noise-cancelling headphones', price:45000, link:'https://example.com/shop/headphones', img:new URL('icon/logo.svg', location.href).href, added:key(today()) },
+    { id:'demoW2', name:'A 27-inch monitor with a stand that turns, for the desk', link:'https://www.example.com/monitor', added:key(today()) }, { id:'demoW3', name:'Running shoes', added:key(today()) }];
   // three made-up people in the network
   DB['_network'] = [
     { id:'demoP1', name:'Sample Friend', role:'Product designer at a studio', kind:'friend', tags:['University', 'Design'], added:key(addDays(today(), -40)),
@@ -4954,6 +4990,42 @@ function closeGoal(){
 document.getElementById('tgClose').addEventListener('click', closeGoal); tgScrim.addEventListener('click', closeGoal);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && tgEl.classList.contains('on')) closeGoal(); });
 document.getElementById('tgBody').addEventListener('click', e => { if (e.target.closest('[data-fd]')){ closeGoal(); openBank('fd'); } });
+
+/* ---- the wish list: a tile under the target, and a window of its own. Only to look at: Claude adds and changes things ---- */
+const wlEl = document.getElementById('wl'), wlScrim = document.getElementById('wlScrim'), wlBody = document.getElementById('wlBody'), wlBig = document.getElementById('wlBig');
+const wishes = () => Array.isArray(DB[WISH_KEY]) ? DB[WISH_KEY] : [];
+/** A web address, or '' when it isn't one. Only http(s): it becomes a link. */
+function webAddress(s){ try { const u = new URL(String(s || '')); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } }
+function wishTile(){
+  const l = wishes();
+  return `<button class="stat wish-tile" data-wishes="1" type="button" title="Open the wish list">
+    <div class="k">Wish list</div><div class="v">${l.length}<small> ${l.length === 1 ? 'thing' : 'things'}</small></div>
+    <div class="sub">${l.length ? '1. ' + escHtml(l[0].name) : 'Nothing yet'}</div></button>`;
+}
+function openWishes(){ renderWishes(); wlScrim.classList.add('on'); wlEl.classList.add('on'); document.body.style.overflow = 'hidden'; wlBody.scrollTop = 0; }
+function closeWishes(){
+  if (wlEl.contains(document.activeElement)) document.activeElement.blur();
+  wlScrim.classList.remove('on'); wlEl.classList.remove('on');
+  if (!sheet.classList.contains('on')) document.body.style.overflow = '';
+}
+const wishBigClose = () => { wlBig.classList.remove('on'); document.getElementById('wlBigImg').removeAttribute('src'); };
+function renderWishes(){
+  const l = wishes();
+  const row = (w, i) => { const src = webAddress(w.img), to = webAddress(w.link), name = escHtml(w.name);
+    return `<li><div class="wl-no">${i + 1}</div>
+      ${src ? `<button class="wl-pic" type="button" aria-label="Enlarge the picture of ${name}"><img src="${escHtml(src)}" alt="${name}" referrerpolicy="no-referrer"></button>` : '<div class="wl-pic none">No picture</div>'}
+      <div class="wl-txt"><b>${name}</b>${w.price ? `<span>${LKR(w.price)}</span>` : ''}${to ? `<a href="${escHtml(to)}" target="_blank" rel="noopener noreferrer">${escHtml(new URL(to).hostname.replace(/^www\./, ''))} ↗</a>` : ''}</div></li>`; };
+  document.getElementById('wlN').textContent = l.length || '';
+  wlBody.innerHTML = l.length ? `<ol class="wl-list">${l.map(row).join('')}</ol>` : '<div class="wl-none">Nothing here yet.<br>Tell Claude what you want, with a link to it.</div>';
+  // a shop can take its picture down: say so in its place
+  wlBody.querySelectorAll('.wl-pic img').forEach(im => im.addEventListener('error', () => { const b = im.parentNode; b.classList.add('none'); b.disabled = true; b.textContent = 'Picture didn’t load'; }));
+}
+document.getElementById('wlClose').addEventListener('click', closeWishes); wlScrim.addEventListener('click', closeWishes); wlBig.addEventListener('click', wishBigClose);
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (wlBig.classList.contains('on')) wishBigClose(); else if (wlEl.classList.contains('on')) closeWishes(); } });
+wlBody.addEventListener('click', e => {
+  const im = e.target.closest('button.wl-pic') && e.target.closest('button.wl-pic').querySelector('img'); if (!im) return;
+  const big = document.getElementById('wlBigImg'); big.src = im.src; big.alt = document.getElementById('wlBigName').textContent = im.alt; wlBig.classList.add('on');
+});
 function renderGoal(){
   const g = goalState(), tk = key(today()), bare = v => Math.round(v).toLocaleString('en-US');
   const day = k => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5, 7)) - 1]}`, name = m => MONTHS[Number(m.slice(5)) - 1];
@@ -5632,10 +5704,10 @@ function renderMonthSummary(y, m){
   for (let n=1;n<=dim && !scored;n++) scored = finalScore(new Date(y,m,n)) !== null;
   const spent = monthSpend(new Date(y, m, 1));
   const el = document.getElementById('monthSummary');
-  document.body.classList.toggle('has-summary', !!GOAL || scored || spent > 0);
-  if (!scored && !spent){ el.innerHTML = goalTile(); return; }
+  document.body.classList.add('has-summary');
+  const tiles = [goalTile(), wishTile()];
+  if (!scored && !spent){ el.innerHTML = tiles.join(''); return; }
 
-  const tiles = [goalTile()];
   // running month-to-date spend, always shown once anything is logged
   const daysWithSpend = monthSpendDays(y, m).length;
   // with one logged day the per-day average just restates the headline figure
@@ -5657,7 +5729,7 @@ function monthSpendDays(y, m){
   return out;
 }
 
-document.getElementById('monthSummary').addEventListener('click', e=>{ if (e.target.closest('[data-goal]')) openGoal(); });
+document.getElementById('monthSummary').addEventListener('click', e=>{ if (e.target.closest('[data-goal]')) openGoal(); else if (e.target.closest('[data-wishes]')) openWishes(); });
 btnPrev.addEventListener('click', ()=>{ cursor = new Date(cursor.getFullYear(), cursor.getMonth()-1, 1); renderCalendar(); });
 btnNext.addEventListener('click', ()=>{ cursor = new Date(cursor.getFullYear(), cursor.getMonth()+1, 1); renderCalendar(); });
 document.getElementById('btnToday').addEventListener('click', ()=>{

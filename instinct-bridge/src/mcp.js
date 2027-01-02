@@ -53,6 +53,14 @@ const TOOLS = {
   edit_note: ['PATCH', '/api/note', 'Change a note: append to it, or replace its text.', obj({ ...PICK, append: str('Added at the end.'), text: str('Replaces the text.'), color: str('A note colour.') }), WRITE],
   delete_note: ['DELETE', '/api/note', 'Delete a note.', obj(PICK), DEL],
 
+  /* ---- wish list ---- */
+  list_wishes: ['GET', '/api/wishes', 'My wish list: things I want to buy, numbered, each with its price, a link to buy it and a picture.', obj({}), READ],
+  add_wish: ['POST', '/api/wish', 'Add a thing to my wish list. Give the page where I can buy it, and the direct address of a picture of it (it shows as a small picture that opens large), not of a page.',
+    obj({ name: str('The product.'), price: num('Its price in LKR.'), link: str('The page where I can buy it.'), image: str('Direct address of a picture (https).'), number: num('Its place in the list (last if left out).') }, ['name']), WRITE],
+  edit_wish: ['PATCH', '/api/wish', 'Change a wish: its name, price, link, picture or number. An empty link or image, or a price of 0, takes it off.',
+    obj({ ...PICK, name: str(''), price: num('LKR'), link: str(''), image: str('Direct address of a picture (https).'), number: num('Its new place in the list.') }), WRITE],
+  delete_wish: ['DELETE', '/api/wish', 'Take a thing off the wish list.', obj(PICK), DEL],
+
   /* ---- deadlines ---- */
   list_deadlines: ['GET', '/api/deadlines', 'Deadlines (open by default).', obj({ status: str('open | done | cancelled | all') }), READ],
   add_deadline: ['POST', '/api/deadline', 'Add a deadline.', obj({ title: str('What is due.'), due: str('YYYY-MM-DD, a weekday or "20 Oct".'), note: str('Optional.') }, ['title', 'due']), WRITE],
@@ -103,7 +111,7 @@ const TOOLS = {
   undo: ['POST', '/api/undo', 'Take back the last change made through here (refused if the app changed it since). Bank-text answers are corrected by answering again instead.', obj({}), DEL],
 };
 
-const INSTRUCTIONS = `This is kERNAL (it was called Monthly Plan), my personal hub: my daily discipline tracker, plus money, notes, deadlines, mind maps and my network of people, German on Duolingo (a scored daily task that ticks itself), and sleep and health numbers from my Fitbit.
+const INSTRUCTIONS = `This is kERNAL (it was called Monthly Plan), my personal hub: my daily discipline tracker, plus money, notes, a wish list, deadlines, mind maps and my network of people, German on Duolingo (a scored daily task that ticks itself), and sleep and health numbers from my Fitbit.
 - Each day has tasks I tick. Done tasks add their points; tasks NOT done subtract them. That is the point of the app (a Solo Leveling-style "System"), so never soften it. A day's score locks at midnight, Sri Lanka time. Days can be logged up to today, never ahead.
 - A day also has water (ml), sleep (hours), weight (kg), money spent (LKR), big purchases and a one-page journal. Money never enters the score.
 - Sleep fills itself in from the Fitbit (get_health). Log sleep_hours only when I say a number myself: mine then stays for that day. Health numbers never enter the score, except sleep.

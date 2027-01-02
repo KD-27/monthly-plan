@@ -28,12 +28,13 @@ connector needs no sign-in, so treat the whole address like a password. Claude C
 `https://<worker>.workers.dev/mcp` with the header `Authorization: Bearer <MCP_SECRET>`. With no
 `MCP_SECRET` set, or the wrong one, `/mcp` answers 404 like any unknown page.
 
-It offers 35 tools, each one of the REST actions below (same rules, change log and undo):
+It offers 39 tools, each one of the REST actions below (same rules, change log and undo):
 
 | Area | Tools |
 |---|---|
 | The day | `get_summary`, `get_day`, `get_days`, `list_tasks`, `log_day` |
 | Notes | `list_notes`, `add_note`, `edit_note`, `delete_note` |
+| Wish list | `list_wishes`, `add_wish`, `edit_wish`, `delete_wish` |
 | Deadlines | `list_deadlines`, `add_deadline`, `edit_deadline`, `delete_deadline` |
 | Mind maps | `list_mind_maps`, `get_mind_map`, `create_mind_map`, `edit_mind_map`, `delete_mind_map` |
 | Money | `list_money_texts`, `answer_money_text`, `tag_spending`, `split_cash`, `update_savings` |

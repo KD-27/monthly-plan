@@ -549,6 +549,41 @@ const ROUTES = {
     return { deleted: gone };
   },
 
+  /* ---- wish list: a numbered list, the place is the number (the app's tile under the target).
+     The app only shows it; this is where it is kept ---- */
+  'GET /api/wishes': async ctx => ({ wishes: ((await ctx.fs.get('_wishes')).value || []).map(wishView) }),
+  'POST /api/wish': async ctx => {
+    const b = ctx.body, name = clean(b.name).slice(0, 120); let out;
+    if (!name) throw new Bad('A wish needs a name.');
+    const w = { id: newId(), name, ...(b.price ? { price: wishPrice(b.price) } : {}), ...(b.link ? { link: webAddress(b.link, 'link') } : {}), ...(b.image ? { img: webAddress(b.image, 'image') } : {}), added: ctx.today };
+    await change(ctx, '_wishes', 'add wish', cur => {
+      const list = cur || [], same = list.find(x => x.name.toLowerCase() === name.toLowerCase());
+      if (same) throw new Bad(`${same.name} is already on the wish list — change it instead.`, 409, { id: same.id });
+      list.splice(wishPlace(b.number, list.length + 1), 0, w); out = list.map(wishView);
+      return list;
+    });
+    return { added: out.find(x => x.id === w.id), wishes: out.length };
+  },
+  'PATCH /api/wish': async ctx => {
+    const b = ctx.body; let out;
+    await change(ctx, '_wishes', 'edit wish', cur => {
+      const list = cur || [], w = pick(list, b, x => x.name, 'wish');
+      if (b.name != null){ const n = clean(b.name).slice(0, 120); if (!n) throw new Bad('A name can’t be empty.'); w.name = n; }
+      if (b.link != null){ if (clean(b.link)) w.link = webAddress(b.link, 'link'); else delete w.link; }
+      if (b.price != null){ if (b.price) w.price = wishPrice(b.price); else delete w.price; }
+      if (b.image != null){ if (clean(b.image)) w.img = webAddress(b.image, 'image'); else delete w.img; }
+      if (b.number != null){ const at = wishPlace(b.number, list.length); list.splice(list.indexOf(w), 1); list.splice(at, 0, w); }
+      out = wishView(w, list.indexOf(w));
+      return list;
+    });
+    return { wish: out };
+  },
+  'DELETE /api/wish': async ctx => {
+    let gone;
+    await change(ctx, '_wishes', 'delete wish', cur => { const list = cur || [], w = pick(list, ctx.body, x => x.name, 'wish'); gone = w.name; return list.filter(x => x !== w); });
+    return { deleted: gone };
+  },
+
   /* ---- deadlines (done / cancelled keep them; DELETE removes one added by mistake, like the app's button) ---- */
   'GET /api/deadlines': async ctx => {
     const status = ctx.q('status') || 'open';
@@ -1117,6 +1152,19 @@ const duoView = (d, today) => !d ? null : ({
 });
 
 /** One item from a list, by id or by a bit of its text; asks back when it's ambiguous. */
+const wishView = (w, i) => ({ number: i + 1, id: w.id, name: w.name, price: w.price || null, link: w.link || null, image: w.img || null });
+const wishPrice = v => { const n = Math.round(Number(v)); if (!(n > 0 && n < 1e9)) throw new Bad('price must be an amount in LKR.'); return n; };
+const wishPlace = (n, max) => {
+  if (n == null) return max - 1;
+  if (!Number.isInteger(Number(n)) || Number(n) < 1) throw new Bad('number must be 1 or more.');
+  return Math.min(Number(n), max) - 1;
+};
+/** A full web address, or an error. Only http(s): the app turns it into a link. */
+function webAddress(s, what){
+  s = clean(s);
+  try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s); if (/^https?:$/.test(u.protocol) && u.hostname.includes('.') && u.href.length <= 2000) return u.href; } catch {}
+  throw new Bad(`The ${what} must be a web address (https://…).`);
+}
 function pick(list, by, view, what){
   if (by.id){ const x = list.find(i => i.id === by.id); if (x) return x; throw new Bad(`No ${what} with id ${by.id}.`, 404); }
   const m = String(by.match || '').toLowerCase().trim();

@@ -44,7 +44,7 @@ features, scoring, and folder layout. This file is the rules for changing it saf
 - Penalties are the point (Solo Leveling "System"): missed tasks subtract; don't soften that.
 - Never rewrite history. A task added mid-run gets `since:'YYYY-MM-DD'` (faded and unscored
   before it); rank rules changed on a date apply only from that date.
-- Money never enters the score. All money entry and reading lives in the 🏦 drawer, except the savings target: a tile beside the calendar with its own pop-up (the user's choice; keep the drawer at four tabs).
+- Money never enters the score. All money entry and reading lives in the 🏦 drawer, except the savings target: a tile beside the calendar with its own pop-up (the user's choice; keep the drawer at four tabs). The wish list is the tile under it, the same way, and only to look at: the user doesn't want to edit it there, Claude keeps it.
 - Charts: validated categorical colours only (see `FIN_COLORS`); no dual axes.
 - Body-check photos are private: only `server.py` reads them, from a folder outside this repo. Never commit, store in `DB`, sync or publish them, and test with made-up pictures (`KERNAL_BODY`). Never show a fat percentage for one body area.
 - Health page: no overall 0–100 score, no grading of one night's sleep stages, and every range says whether it is expert advice, typical, or the user's own normal.
@@ -55,7 +55,7 @@ features, scoring, and folder layout. This file is the rules for changing it saf
 ## Code gotchas
 - Chrome builds an `--app` window's icon from the 16 px favicon and stretches it, so `server.py` (`keep_icon_sharp`) hands
   Windows `icon.ico` itself, with the name, icon and start command (`server.py --open`) that a taskbar pin copies. After changing the logo, export every size from `icon/logo.svg` and raise the `?v=` on the icon links.
-- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_bills` (bills coming up), `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards`, `_duolingo`, `_health`, `_healthraw` (14 days of Fitbit curves), `_body` (weekly body checks: numbers and ranking) and `_prefs`.
+- `DB` is keyed by `YYYY-MM-DD` day entries plus reserved keys `_finance`, `_deposits`, `_bills` (bills coming up), `_wishes` (the wish list, in order), `_deadlines`, `_notes`, `_mindmaps`, `_network`, `_sms`, `_cards`, `_duolingo`, `_health`, `_healthraw` (14 days of Fitbit curves), `_body` (weekly body checks: numbers and ranking) and `_prefs`.
 - Bank texts (`_sms`) are counted in two places that must agree: `smsEffect`/`smsAnswer` in index.html and
   `effects()` in `instinct-bridge/src/money-texts.js`. Change both together. So are the spending categories:
   `SPEND_CATS`/`CAT_RULES`/`cashSplitAdd` in index.html and their copies in `money-texts.js`.
